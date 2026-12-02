@@ -18,6 +18,16 @@ REQUIRED_M2_FILES = (
     "docs/2026-12-02-m2-deployment-runbook.md",
 )
 
+REQUIRED_M2_5_FILES = (
+    ".github/workflows/ci.yml",
+    "scripts/verify_backup_freshness.py",
+    "deploy/systemd/harbor-backup.service",
+    "deploy/systemd/harbor-backup.timer",
+    "deploy/systemd/harbor-restore-drill.service",
+    "deploy/systemd/harbor-restore-drill.timer",
+    "docs/2026-12-03-m2-5-ops-runbook.md",
+)
+
 REQUIRED_ENV_KEYS = (
     "HARBOR_DOMAIN",
     "HARBOR_PROXY_SNI",
@@ -156,6 +166,7 @@ def _check_nginx_and_ssot(http_text: str, errors: list[str]) -> None:
     if not http_text:
         return
     required = (
+        "try_files $uri $uri/ /index.html;",
         "/space.html",
         "location /api/",
         "location /api/v1/public/",
@@ -204,9 +215,77 @@ def _check_scripts(errors: list[str]) -> None:
                     errors.append(f"[BACKUP] {rel} missing production-clobber guard token '{guard}'")
 
 
+def _check_ci_workflow(text: str, errors: list[str]) -> None:
+    if not text:
+        return
+    required_commands = (
+        "scripts/check_repo_hygiene.py --all",
+        "scripts/check_repo_structure.py --all",
+        "scripts/verify_m1_edge.py",
+        "scripts/verify_m2_stack.py",
+        "scripts/verify_backup_freshness.py --self-test",
+        "go -C server test -race ./...",
+        "go -C server vet ./...",
+        "npm --prefix web run typecheck",
+        "npm --prefix web test",
+        "npm --prefix web run build",
+    )
+    for cmd in required_commands:
+        if cmd not in text:
+            errors.append(f"[CI] Missing AGENTS.md verification gate in ci.yml: {cmd}")
+    forbidden_deploy = ("ssh ", "scp ", "rsync ", "ssh-action", "ssh-agent")
+    lowered = text.lower()
+    for token in forbidden_deploy:
+        if token in lowered:
+            errors.append(f"[CI] Remote SSH deploy token '{token.strip()}' is forbidden in ci.yml")
+
+
+def _check_backup_hardening(backup_text: str, errors: list[str]) -> None:
+    if not backup_text:
+        return
+    if '[[ -n "${RCLONE_REMOTE}" ]] && command -v rclone' in backup_text:
+        errors.append("[BACKUP] backup_harbor.sh must not silently skip missing rclone when RCLONE_REMOTE is set")
+    required_tokens = (
+        "command -v rclone",
+        "latest-status.json",
+        "last_verified_backup_utc",
+        "snapshot_dir",
+        "offsite_synced",
+        "sha256_verified",
+        "HARBOR_BACKUP_WEBHOOK_URL",
+    )
+    for token in required_tokens:
+        if token not in backup_text:
+            errors.append(f"[BACKUP] backup_harbor.sh missing hardened contract token: {token}")
+    if "exit 2" not in backup_text and "exit 1" not in backup_text:
+        errors.append("[BACKUP] backup_harbor.sh must exit non-zero on missing rclone config error")
+
+
+def _check_systemd_and_runbook(contents: dict[str, str], errors: list[str]) -> None:
+    for unit_name in ("harbor-backup", "harbor-restore-drill"):
+        svc = contents.get(f"deploy/systemd/{unit_name}.service", "")
+        tmr = contents.get(f"deploy/systemd/{unit_name}.timer", "")
+        if svc and "ExecStart=" not in svc:
+            errors.append(f"[SYSTEMD] {unit_name}.service missing ExecStart=")
+        if tmr and ("OnCalendar=" not in tmr or "Persistent=true" not in tmr):
+            errors.append(f"[SYSTEMD] {unit_name}.timer must declare OnCalendar= and Persistent=true")
+    backup_svc = contents.get("deploy/systemd/harbor-backup.service", "")
+    if backup_svc and ("backup_harbor.sh" not in backup_svc or "verify_backup_freshness.py" not in backup_svc):
+        errors.append("[SYSTEMD] harbor-backup.service must invoke backup_harbor.sh and verify_backup_freshness.py")
+    drill_svc = contents.get("deploy/systemd/harbor-restore-drill.service", "")
+    if drill_svc and "restore_harbor.sh" not in drill_svc:
+        errors.append("[SYSTEMD] harbor-restore-drill.service must invoke restore_harbor.sh")
+    runbook = contents.get("docs/2026-12-03-m2-5-ops-runbook.md", "")
+    if runbook:
+        for topic in ("systemd", "restore_harbor.sh", "fail2ban", "unattended-upgrades", "DIRECT", "latest-status.json"):
+            if topic not in runbook:
+                errors.append(f"[RUNBOOK] docs/2026-12-03-m2-5-ops-runbook.md missing topic: {topic}")
+
+
 def main() -> int:
     errors: list[str] = []
-    contents = {rel: _read_text(rel, errors) for rel in REQUIRED_M2_FILES}
+    all_required = REQUIRED_M2_FILES + REQUIRED_M2_5_FILES
+    contents = {rel: _read_text(rel, errors) for rel in all_required}
     for rel, text in contents.items():
         if text:
             _check_no_leaks(rel, text, errors)
@@ -215,13 +294,16 @@ def main() -> int:
     _check_env_example(contents["deploy/compose/.env.example"], errors)
     _check_nginx_and_ssot(contents["deploy/nginx/http.conf.template"], errors)
     _check_scripts(errors)
+    _check_ci_workflow(contents[".github/workflows/ci.yml"], errors)
+    _check_backup_hardening(contents["scripts/backup_harbor.sh"], errors)
+    _check_systemd_and_runbook(contents, errors)
 
     if errors:
         for err in errors:
             print(err, file=sys.stderr)
         return 1
 
-    print(f"[PASS] M2 stack contract verified ({len(REQUIRED_M2_FILES)} files, zero secrets, Compose+Nginx+Backup OK).")
+    print(f"[PASS] M2+M2.5 stack contract verified ({len(all_required)} files, zero secrets, Compose+Nginx+Backup+CI+Systemd OK).")
     return 0
 
 

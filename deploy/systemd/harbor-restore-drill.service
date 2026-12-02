@@ -1,0 +1,10 @@
+[Unit]
+Description=Harbor monthly isolated restore drill
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/harbor
+EnvironmentFile=-/srv/harbor/deploy/compose/.env
+ExecStart=/bin/bash -lc 'LATEST=$(ls -1dt "${HARBOR_BACKUP_ROOT:-/var/backups/harbor}"/*/ | head -n 1); DRILL_DIR=$(mktemp -d /tmp/harbor-restore-drill.XXXXXX); trap "rm -rf \"${DRILL_DIR}\"" EXIT; bash scripts/restore_harbor.sh --backup-dir "${LATEST%/}" --target-db harbor_drill --target-media-dir "${DRILL_DIR}"'

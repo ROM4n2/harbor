@@ -7,10 +7,31 @@ BACKUP_ROOT="${HARBOR_BACKUP_ROOT:-/var/backups/harbor}"
 RETAIN_DAYS="${HARBOR_BACKUP_RETAIN_DAYS:-14}"
 MEDIA_VOLUME="${HARBOR_MEDIA_VOLUME:-compose_harbor-media}"
 RCLONE_REMOTE="${HARBOR_RCLONE_REMOTE:-}"
+BACKUP_WEBHOOK_URL="${HARBOR_BACKUP_WEBHOOK_URL:-}"
+
+BACKUP_SUCCEEDED=false
+on_exit() {
+  local rc=$?
+  if [[ "${BACKUP_SUCCEEDED}" == "true" && "${rc}" -eq 0 ]]; then
+    return 0
+  fi
+  echo "[FAIL] Backup failed (exit ${rc})" >&2
+  if [[ -n "${BACKUP_WEBHOOK_URL}" ]] && command -v curl >/dev/null 2>&1; then
+    curl -fsS -m 5 -X POST -H "Content-Type: application/json" \
+      -d "{\"service\":\"harbor-backup\",\"status\":\"failed\",\"exit_code\":${rc}}" \
+      "${BACKUP_WEBHOOK_URL}" || echo "[WARN] Failure webhook delivery failed" >&2
+  fi
+}
+trap on_exit EXIT
 
 if [[ ! -f "${ENV_FILE}" ]]; then
   echo "[FAIL] Missing env file: ${ENV_FILE}" >&2
-  exit 1
+  exit 2
+fi
+
+if [[ -n "${RCLONE_REMOTE}" ]] && ! command -v rclone >/dev/null 2>&1; then
+  echo "[FAIL] HARBOR_RCLONE_REMOTE is set (${RCLONE_REMOTE}) but rclone binary is not installed" >&2
+  exit 2
 fi
 
 set -a
@@ -34,12 +55,29 @@ docker run --rm -v "${MEDIA_VOLUME}:/media:ro" -v "${DEST_DIR}:/backup" alpine:3
 (
   cd "${DEST_DIR}"
   sha256sum harbor.pgdump media.tar.gz > SHA256SUMS
+  sha256sum -c SHA256SUMS >/dev/null
 )
 
-if [[ -n "${RCLONE_REMOTE}" ]] && command -v rclone >/dev/null 2>&1; then
+OFFSITE_SYNCED=false
+if [[ -n "${RCLONE_REMOTE}" ]]; then
   echo "[INFO] Syncing ${DEST_DIR} to ${RCLONE_REMOTE}/${STAMP}..."
   rclone copy "${DEST_DIR}" "${RCLONE_REMOTE}/${STAMP}"
+  OFFSITE_SYNCED=true
 fi
 
 find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -mtime +"${RETAIN_DAYS}" -exec rm -rf {} +
+
+COMPLETED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+STATUS_TMP="$(mktemp "${BACKUP_ROOT}/.latest-status.json.XXXXXX")"
+cat > "${STATUS_TMP}" <<EOF
+{
+  "last_verified_backup_utc": "${COMPLETED_UTC}",
+  "snapshot_dir": "${DEST_DIR}",
+  "offsite_synced": ${OFFSITE_SYNCED},
+  "sha256_verified": true
+}
+EOF
+mv -f "${STATUS_TMP}" "${BACKUP_ROOT}/latest-status.json"
+
+BACKUP_SUCCEEDED=true
 echo "[PASS] Backup completed at ${DEST_DIR}"

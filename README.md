@@ -6,19 +6,19 @@
 
 - 需求陈述与交接：[`docs/2026-12-02-harbor-requirements.md`](docs/2026-12-02-harbor-requirements.md)
 - 系统设计规格书：[`docs/specs/2026-12-02-harbor-design.md`](docs/specs/2026-12-02-harbor-design.md)
-- 架构决策记录：[`docs/adr/0001-harbor-architecture.md`](docs/adr/0001-harbor-architecture.md)
+- 架构决策记录：[`docs/adr/0001-harbor-architecture.md`](docs/adr/0001-harbor-architecture.md)、[`docs/adr/0002-harbor-post-m2-evolution.md`](docs/adr/0002-harbor-post-m2-evolution.md)
 - M2 部署与验收手册：[`docs/2026-12-02-m2-deployment-runbook.md`](docs/2026-12-02-m2-deployment-runbook.md)
 - 仓库规则：[`AGENTS.md`](AGENTS.md)
 
-## 决策表（ADR-0001）
+## 决策表（ADR-0001 / ADR-0002）
 
 | 维度 | 选定方案 | 演进与边界 |
 |---|---|---|
-| 入口与 443 共存 | 多子域隔离（主域 / `art.` / `space.`）+ Nginx `stream` 443 SNI 分流 | 与现有代理共享 443；`art.` 消费 `/api/v1/public/`，`space.` 反代 `/api/` 与 `internal;` 私密媒体 |
-| 前端技术栈 | React + TypeScript + Vite + Tailwind CSS（MPA 多入口） | 构建产出 `index.html`、`art.html`、`space.html` 纯静态资源 |
-| 后端技术栈 | Go + Gin + `pgx/v5` + `sqlc` + `go-redis` + PostgreSQL + Redis | 白名单 `argon2id` 登录、Redis 滑动窗口防爆破限流、单端/全端会话吊销 |
-| 编排与云原生 | VPS1 生产使用 Docker Compose；本地 `kind` + VPS2 演练 k8s | `harbor-web` (`host`) + `harbor-api` (`127.0.0.1` 回环) + 内网 `postgres`/`redis` |
-| 媒体与仓库形态 | 本地持久化卷 + 零 CGO WebP 转码/缩略图 + `X-Accel-Redirect` + 定时备份 | 预留 `MediaStore` 抽象迁 R2/OSS；M4 同底座扩展旅行青蛙游戏 |
+| 入口与 443 共存 | 多子域隔离（主域 `/` 门户 + `/cv` 求职门面 / `art.` / `space.`）+ Nginx `stream` 443 SNI 分流 | 与现有代理共享 443；`/cv` 纯职业静态直出；`art.` 消费 `/api/v1/public/`，`space.` 反代 `/api/` 与 `internal;` 私密媒体 |
+| 前端技术栈与分层 | React + TS + Vite MPA + Tailwind v4 + 分层架构（`shared`/`features`/`apps`）+ 按需 shadcn 原语 | 零 Node SSR；动静分治（主域 Git 静态，`art.`/`space.` 全量走 Go API 且禁假数据兜底）；视觉规范交项目级 UI Skill |
+| 后端与实时选型 | Go + Gin + `pgx/v5` + `sqlc` + `go-redis` + PostgreSQL + Redis；REST -> 按需 SSE -> 同屏才 WS | 白名单 `argon2id` 登录、Redis 滑动窗口防爆破限流、单端/全端会话吊销；M3/M4 优先 REST/SSE |
+| 编排、生产化与安全 | VPS1 单机 Compose + GitHub Actions CI + `systemd timer` 定时备份/月度恢复烟测 + 外探/Webhook + `fail2ban` | 严禁自动远程部署；本地 `kind` + VPS2 演练 k8s；AI/MCP 仅限 `127.0.0.1` + SSH 隧道与 PG `harbor_ro` 物理只读 |
+| 媒体与仓库形态 | 本地持久化卷 + 零 CGO WebP 转码/缩略图 + `X-Accel-Redirect` + 定时异地备份 | 预留 `MediaStore` 抽象迁 R2/OSS；里程碑顺序 `M2.5 -> M3（私密深化）-> M4（k8s/游戏）` |
 
 ## 目录
 

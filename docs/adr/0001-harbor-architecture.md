@@ -72,3 +72,8 @@ Harbor 需要同时承载三条差异明显的目标（「一鱼多吃」）：
   - 仓库门禁 `scripts/check_repo_hygiene.py --all` 与 `scripts/check_repo_structure.py --all` 持续拦截大文件、本机路径与代码退化；
   - `deploy/nginx/` 中私密媒体路径必须声明 `internal;` 并由集成测试验证未登录直连返回 401/404；
   - 所有容器镜像与配置模板严禁硬编码密码、私钥或订阅文件（仅允许 `.env.example` 占位符）。
+
+## 6. Amendments
+- **2026-12-03（由 [ADR-0002](0002-harbor-post-m2-evolution.md) 修订）**：
+  - **Option A1 入口细化**：Apex 根路径 `/` 调整为 Harbor 导航门户，求职门面独立挂载在主域子路径（如 `/cv`）供简历直链分享且保持 100% 职业纯净；`art.` 与 `space.` 子域隔离及 443 SNI 分流保持不变。
+  - **§4 里程碑顺序重排**：M2 之后调整为 `M2.5（轻量生产护栏 + 前端分层与门面/作品集可交付） -> M3（U2 私密空间深化） -> M4（k8s 演练 / 旅行青蛙）`。
