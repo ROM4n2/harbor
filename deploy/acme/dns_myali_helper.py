@@ -22,7 +22,7 @@ import urllib.request
 import uuid
 
 ENV_FILE = "/root/.acme.sh/myali.env"
-TTL = "10"
+TTL = "600"
 
 
 def _read_env_pairs(path):
