@@ -183,7 +183,7 @@ export function ArtworkEditorCard({
             size="sm"
             disabled={busy}
             aria-label={`删除 ${artwork.title}`}
-            onClick={() => void onDelete(artwork.id)}
+            onClick={() => void onDelete(artwork.id).catch(() => {})}
             className="ml-auto"
           >
             <Trash2 className="h-3 w-3" /> 删除

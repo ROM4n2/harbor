@@ -47,11 +47,15 @@ export function PublishArtworkForm({
     formData.append('tags', tagsText.trim());
     formData.append('visibility', visibility);
 
-    await onPublish(formData);
-    setFile(null);
-    setTitle('');
-    setDescription('');
-    setTagsText('');
+    try {
+      await onPublish(formData);
+      setFile(null);
+      setTitle('');
+      setDescription('');
+      setTagsText('');
+    } catch {
+      // Error surfaced by parent studioError alert; preserve inputs for retry.
+    }
   };
 
   return (

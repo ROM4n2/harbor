@@ -141,4 +141,13 @@ describe('harborApi client, queryClient, and SSOT limits', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });
+
+  it('rethrows AbortError instead of converting aborted fetches to network_error', async () => {
+    const controller = new AbortController();
+    const abortErr = new DOMException('Aborted', 'AbortError');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(abortErr));
+    controller.abort();
+
+    await expect(fetchPublicArtworks(controller.signal)).rejects.toBe(abortErr);
+  });
 });

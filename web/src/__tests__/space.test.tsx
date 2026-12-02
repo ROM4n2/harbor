@@ -291,4 +291,94 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     expect(queryClient.getQueryData(['space', 'artworks'])).toBeUndefined();
     expect(queryClient.getQueryData(['meta', 'limits'])).toBeUndefined();
   });
+
+  it('surfaces publish 413 and delete 503 errors cleanly while preserving form inputs and avoiding unhandled rejections', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const onWindowUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason);
+    };
+    const nodeProc = (
+      globalThis as {
+        process?: {
+          on: (event: string, listener: (reason: unknown) => void) => void;
+          off: (event: string, listener: (reason: unknown) => void) => void;
+        };
+      }
+    ).process;
+    nodeProc?.on('unhandledRejection', onUnhandled);
+    window.addEventListener('unhandledrejection', onWindowUnhandled);
+
+    try {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.endsWith('/api/v1/auth/me')) {
+          return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+        }
+        if (url.endsWith('/api/v1/meta/limits')) {
+          return jsonResponse(defaultLimits);
+        }
+        if (url.includes('/api/v1/artworks') && method === 'GET') {
+          return jsonResponse({
+            items: [
+              {
+                id: 'art-1',
+                title: '保留的作品',
+                description: '测试删除失败',
+                category: '插画',
+                year: 2026,
+                visibility: 'private',
+                tags: [],
+                cover_url: '/api/v1/media/m1',
+              },
+            ],
+            counts: { public: 0, private: 1, total: 1 },
+          });
+        }
+        if (url.endsWith('/api/v1/artworks') && method === 'POST') {
+          return jsonResponse(
+            { error: { code: 'payload_too_large', message: 'too large', error_class: 'permanent' } },
+            413,
+          );
+        }
+        if (url.endsWith('/api/v1/artworks/art-1') && method === 'DELETE') {
+          return jsonResponse(
+            { error: { code: 'db_unavailable', message: 'db down', error_class: 'retryable' } },
+            503,
+          );
+        }
+        return jsonResponse({}, 404);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<SpaceApp />);
+      await screen.findByText('保留的作品');
+
+      const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
+      const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'big.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [pngFile] } });
+      const titleInput = screen.getByLabelText(/作品标题/i) as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: '待重试作品' } });
+      fireEvent.click(screen.getByRole('button', { name: /发布作品/i }));
+
+      const publishAlert = await screen.findByRole('alert');
+      expect(publishAlert.textContent).toMatch(/超出|体积/);
+      expect(titleInput.value).toBe('待重试作品');
+
+      fireEvent.click(screen.getByRole('button', { name: /删除.*保留的作品/i }));
+      await waitFor(() => {
+        expect(screen.getByRole('alert').textContent).toMatch(/暂不可用|重试/);
+      });
+      expect(screen.getByText('保留的作品')).toBeTruthy();
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).toEqual([]);
+    } finally {
+      nodeProc?.off('unhandledRejection', onUnhandled);
+      window.removeEventListener('unhandledrejection', onWindowUnhandled);
+    }
+  });
 });

@@ -62,6 +62,15 @@ function SpaceWorkspace() {
   });
   const user: HarborUser | null = meQuery.data ?? null;
 
+  useEffect(() => {
+    if (meQuery.data === null) {
+      queryClient.removeQueries({ queryKey: ['space'] });
+      queryClient.removeQueries({ queryKey: ['audit-logs'] });
+      queryClient.removeQueries({ queryKey: ['meta'] });
+      setSelectedArtwork(null);
+    }
+  }, [meQuery.data, queryClient]);
+
   const limitsQuery = useQuery({
     queryKey: ['meta', 'limits'],
     queryFn: ({ signal }) => fetchMetaLimits(signal),

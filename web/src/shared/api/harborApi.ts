@@ -133,7 +133,10 @@ async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
       credentials: 'include',
       ...init,
     });
-  } catch {
+  } catch (err) {
+    if (init.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      throw err;
+    }
     throw new HarborApiError({
       message: '网络连接异常，请检查网络或服务状态后重试',
       status: 0,
