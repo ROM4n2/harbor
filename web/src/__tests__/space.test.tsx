@@ -1,0 +1,207 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SpaceApp } from '../pages/SpaceApp';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const defaultLimits = {
+  max_upload_bytes: 20 * 1024 * 1024,
+  allowed_mime_types: ['image/png', 'image/jpeg', 'image/webp'],
+  allowed_extensions: ['.png', '.jpg', '.jpeg', '.webp'],
+  thumb_max_dimension: 640,
+};
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+describe('SpaceApp (Partner Co-Creation Studio)', () => {
+  it('shows whitelist-only login with no signup link and displays 429 countdown', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ error: { code: 'unauthorized', message: 'auth required', error_class: 'permanent' } }, 401);
+      }
+      if (url.endsWith('/api/v1/auth/login')) {
+        return jsonResponse(
+          {
+            error: {
+              code: 'rate_limited',
+              message: 'too many attempts',
+              error_class: 'permanent',
+              retry_after_seconds: 18,
+            },
+          },
+          429,
+          { 'Retry-After': '18' },
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
+    });
+    expect(screen.queryByText(/注册|创建账号|Sign up/i)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/用户名/i), { target: { value: 'partner' } });
+    fireEvent.change(screen.getByLabelText(/密码/i), { target: { value: 'wrong-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: /登录/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/18\s*秒/)).toBeTruthy();
+    });
+  });
+
+  it('completes 3-step publish, visibility toggle, delete, and enforces partner vs owner audit tab', async () => {
+    let items = [
+      {
+        id: 'art-1',
+        title: '初版草图',
+        description: '两人私密草稿',
+        category: '交互界面',
+        year: 2026,
+        visibility: 'private',
+        tags: ['草稿'],
+        cover_url: '/api/v1/media/m1',
+        thumb_url: '/api/v1/media/m1?variant=thumb',
+        sort_order: 0,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks') && method === 'GET') {
+        const pub = items.filter((i) => i.visibility === 'public').length;
+        return jsonResponse({ items, counts: { public: pub, private: items.length - pub, total: items.length } });
+      }
+      if (url.endsWith('/api/v1/artworks') && method === 'POST') {
+        const created = {
+          id: 'art-2',
+          title: '新公开海报',
+          description: '三步发布测试',
+          category: '品牌视觉',
+          year: 2026,
+          visibility: 'public',
+          tags: ['海报'],
+          cover_url: '/media/public/art-2.webp',
+          thumb_url: '/media/public/art-2_thumb.webp',
+          sort_order: 0,
+        };
+        items = [created, ...items];
+        return jsonResponse({ item: created }, 201);
+      }
+      if (url.endsWith('/api/v1/artworks/art-1') && method === 'PATCH') {
+        items = items.map((i) => (i.id === 'art-1' ? { ...i, visibility: 'public' } : i));
+        return jsonResponse({ item: items.find((i) => i.id === 'art-1') });
+      }
+      if (url.endsWith('/api/v1/artworks/art-1') && method === 'DELETE') {
+        items = items.filter((i) => i.id !== 'art-1');
+        return jsonResponse({ deleted_id: 'art-1' });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp />);
+
+    await waitFor(() => {
+      expect(screen.getByText('初版草图')).toBeTruthy();
+    });
+
+    // Partner must NOT see audit log tab
+    expect(screen.queryByRole('button', { name: /审计日志/ })).toBeNull();
+
+    // 3-step upload & publish
+    const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'poster.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    fireEvent.change(screen.getByLabelText(/作品标题/i), { target: { value: '新公开海报' } });
+    fireEvent.change(screen.getByLabelText(/作品分类/i), { target: { value: '品牌视觉' } });
+    fireEvent.change(screen.getByLabelText(/创作说明/i), { target: { value: '三步发布测试' } });
+    fireEvent.click(screen.getByRole('radio', { name: /公开到 art\./i }));
+    fireEvent.click(screen.getByRole('button', { name: /发布作品/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('新公开海报')).toBeTruthy();
+    });
+
+    // Toggle visibility on art-1 & delete art-1
+    fireEvent.click(screen.getByRole('button', { name: /转为公开.*初版草图|切换可见性.*初版草图/i }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/artworks/art-1',
+        expect.objectContaining({ method: 'PATCH' }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /删除.*初版草图/i }));
+    await waitFor(() => {
+      expect(screen.queryByText('初版草图')).toBeNull();
+    });
+  });
+
+  it('shows audit log tab and loads audit entries for owner role', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u0', username: 'haoyu', role: 'owner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks')) {
+        return jsonResponse({ items: [], counts: { public: 0, private: 0, total: 0 } });
+      }
+      if (url.includes('/api/v1/audit-logs')) {
+        return jsonResponse({
+          items: [
+            {
+              id: 1,
+              actor_username: 'haoyu',
+              action: 'auth.login',
+              target_type: 'user',
+              target_id: 'u0',
+              ip_hash: 'hash123',
+              result: 'ok',
+              detail: {},
+              created_at: '2026-12-02T12:00:00Z',
+            },
+          ],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp />);
+
+    const auditTab = await screen.findByRole('button', { name: /审计日志/i });
+    fireEvent.click(auditTab);
+
+    await waitFor(() => {
+      expect(screen.getByText('auth.login')).toBeTruthy();
+    });
+  });
+});

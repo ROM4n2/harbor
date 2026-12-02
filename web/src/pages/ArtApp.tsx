@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Palette, Sparkles } from 'lucide-react';
+import { fetchPublicArtworks } from '../api/harborApi';
 import { ArtworkLightbox } from '../components/ArtworkLightbox';
 import { artworks, filterPublicArtworks } from '../data/artworks';
 import type { ArtworkItem } from '../types/content';
@@ -7,14 +8,30 @@ import type { ArtworkItem } from '../types/content';
 const ALL_CATEGORY = '全部';
 
 export function ArtApp() {
-  const publicArtworks = useMemo(() => filterPublicArtworks(artworks), []);
+  const fallbackArtworks = useMemo(() => filterPublicArtworks(artworks), []);
+  const [publicArtworks, setPublicArtworks] = useState<ArtworkItem[]>(fallbackArtworks);
+  const [activeCategory, setActiveCategory] = useState<string>(ALL_CATEGORY);
+  const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPublicArtworks(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.items.length > 0) {
+          setPublicArtworks(filterPublicArtworks(res.items));
+        }
+      })
+      .catch(() => {
+        // Gracefully keep M1 static showcase baseline when API is unavailable.
+      });
+    return () => controller.abort();
+  }, []);
+
   const categories = useMemo(
     () => [ALL_CATEGORY, ...Array.from(new Set(publicArtworks.map((item) => item.category)))],
     [publicArtworks],
   );
-
-  const [activeCategory, setActiveCategory] = useState<string>(ALL_CATEGORY);
-  const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
 
   const visibleArtworks =
     activeCategory === ALL_CATEGORY
@@ -78,7 +95,7 @@ export function ArtApp() {
             >
               <div className="aspect-[4/3] overflow-hidden bg-stone-100">
                 <img
-                  src={artwork.coverUrl}
+                  src={artwork.thumbUrl ?? artwork.coverUrl}
                   alt={artwork.title}
                   className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                 />
