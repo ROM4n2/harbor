@@ -1,4 +1,4 @@
-import type { ProjectItem } from '../types/content';
+import type { ProjectItem } from '@/shared/types/content';
 
 export const projects: ProjectItem[] = [
   {

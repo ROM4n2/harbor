@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SpaceApp } from '../pages/SpaceApp';
+import { SpaceApp } from '@/apps/SpaceApp';
+import { createHarborQueryClient } from '@/shared/query/queryClient';
 
 afterEach(() => {
   cleanup();
@@ -127,7 +128,7 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
 
     // Partner must NOT see audit log tab
-    expect(screen.queryByRole('button', { name: /审计日志/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /审计日志/ })).toBeNull();
 
     // 3-step upload & publish
     const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
@@ -159,7 +160,7 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
   });
 
-  it('shows audit log tab and loads audit entries for owner role', async () => {
+  it('shows audit log tab via Radix Tabs and loads audit entries for owner role', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/me')) {
@@ -197,7 +198,8 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
 
     render(<SpaceApp />);
 
-    const auditTab = await screen.findByRole('button', { name: /审计日志/i });
+    const auditTab = await screen.findByRole('tab', { name: /审计日志/i });
+    fireEvent.mouseDown(auditTab, { button: 0 });
     fireEvent.click(auditTab);
 
     await waitFor(() => {
@@ -205,7 +207,7 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
   });
 
-  it('surfaces workspace 503 error in studio view and resets cleanly on 401 logout', async () => {
+  it('surfaces workspace 503 error in studio view and clears cache cleanly on 401 logout or logout-all', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
@@ -239,5 +241,54 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
     });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('clears cached artworks, limits, and audit queries on logout-all', async () => {
+    const queryClient = createHarborQueryClient();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u0', username: 'haoyu', role: 'owner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks')) {
+        return jsonResponse({
+          items: [
+            {
+              id: 'priv-1',
+              title: '私密缓存校验项',
+              description: '退出全端后应清除缓存',
+              category: '草稿',
+              year: 2026,
+              visibility: 'private',
+              tags: [],
+              cover_url: '/api/v1/media/priv-1',
+            },
+          ],
+          counts: { public: 0, private: 1, total: 1 },
+        });
+      }
+      if (url.endsWith('/api/v1/auth/logout-all') && method === 'POST') {
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp queryClient={queryClient} />);
+    expect(await screen.findByText('私密缓存校验项')).toBeTruthy();
+    expect(queryClient.getQueryData(['space', 'artworks'])).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /全端下线/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
+    });
+
+    expect(queryClient.getQueryData(['auth', 'me'])).toBeNull();
+    expect(queryClient.getQueryData(['space', 'artworks'])).toBeUndefined();
+    expect(queryClient.getQueryData(['meta', 'limits'])).toBeUndefined();
   });
 });

@@ -6,7 +6,7 @@ import type {
   AuditLogItem,
   HarborUser,
   UploadLimits,
-} from '../types/content';
+} from '@/shared/types/content';
 
 export type ErrorClass = 'permanent' | 'retryable' | 'internal' | 'network';
 

@@ -1,75 +1,141 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { artworks, filterPublicArtworks } from '../data/artworks';
-import { profile } from '../data/profile';
-import { projects } from '../data/projects';
-import { ArtApp } from '../pages/ArtApp';
-import { PortfolioApp } from '../pages/PortfolioApp';
+import { ApexApp } from '@/apps/ApexApp';
+import { ArtApp } from '@/apps/ArtApp';
+import { profile } from '@/data/profile';
+import { projects } from '@/data/projects';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-describe('PortfolioApp (Main Job-Search Facade)', () => {
-  it('renders profile positioning and project cards, and opens architecture modal in 1 click without private/game UI', () => {
-    render(<PortfolioApp />);
+describe('ApexApp (Portal / and Career /cv)', () => {
+  it('renders navigation portal at / linking to /cv and art., and navigates to pure /cv resume', () => {
+    render(<ApexApp initialEntries={['/']} />);
+
+    const cvLink = screen.getByRole('link', { name: /进入求职简历/i });
+    expect(cvLink.getAttribute('href')).toBe('/cv');
+
+    const artLink = screen.getByRole('link', { name: /访问 art\. 作品集/i });
+    expect(artLink.getAttribute('href')).toMatch(/^https:\/\/art\./);
+
+    fireEvent.click(cvLink);
 
     expect(screen.getByText(profile.name)).toBeTruthy();
     expect(screen.getByText(profile.headline)).toBeTruthy();
+    expect(screen.getByText(projects[0].title)).toBeTruthy();
+  });
 
-    const firstProject = projects[0];
-    expect(screen.getByText(firstProject.title)).toBeTruthy();
+  it('renders pure career resume at /cv with accessible ProjectModal and zero space. or private/game links', () => {
+    const { container } = render(<ApexApp initialEntries={['/cv']} />);
 
+    expect(screen.getByText(profile.name)).toBeTruthy();
+    expect(screen.getByText(projects[0].title)).toBeTruthy();
+
+    const spaceLinks = container.querySelectorAll('a[href*="space."]');
+    expect(spaceLinks.length).toBe(0);
     expect(screen.queryByText(/私密草稿/)).toBeNull();
     expect(screen.queryByText(/旅行青蛙/)).toBeNull();
+    expect(screen.queryByText(/_private_media/)).toBeNull();
 
     const detailButton = screen.getByRole('button', {
-      name: new RegExp(`查看架构细节.*${firstProject.title}|${firstProject.title}`, 'i'),
+      name: new RegExp(`查看架构细节.*${projects[0].title}|${projects[0].title}`, 'i'),
     });
     fireEvent.click(detailButton);
 
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByText(firstProject.architecture)).toBeTruthy();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeTruthy();
+    expect(within(dialog).getByText(projects[0].architecture)).toBeTruthy();
 
-    const closeButton = screen.getByRole('button', { name: /关闭|Close/i });
-    fireEvent.click(closeButton);
+    fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('falls back unknown apex routes to PortalPage', () => {
+    render(<ApexApp initialEntries={['/non-existent-route']} />);
+    expect(screen.getByRole('link', { name: /进入求职简历/i })).toBeTruthy();
   });
 });
 
-describe('ArtApp (Public Partner Design Portfolio)', () => {
-  it('renders public artworks only, filters by category, and opens artwork lightbox on static fallback', () => {
+describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () => {
+  it('shows retryable error banner on 503/network failure, never renders mock artworks, and recovers on retry', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: { code: 'db_unavailable', message: 'database down', error_class: 'retryable' },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'live-1',
+                title: '真实后端恢复作品',
+                description: '重试后成功从 Go API 加载',
+                category: '品牌视觉',
+                year: 2026,
+                visibility: 'public',
+                tags: ['WebP'],
+                cover_url: '/media/public/live-1.webp',
+                thumb_url: '/media/public/live-1_thumb.webp',
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ArtApp />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/暂不可用|重试/);
+    expect(screen.queryByText(/潮汐与灯塔品牌视觉系统/)).toBeNull();
+    expect(screen.queryByText(/晴雨驿站/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /重试|重新加载/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('真实后端恢复作品')).toBeTruthy();
+    });
+  });
+
+  it('shows retryable error banner on network error without mock fallback', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<ArtApp />);
 
-    const publicItems = filterPublicArtworks(artworks);
-    expect(publicItems.length).toBeGreaterThan(0);
-    expect(screen.getByText(publicItems[0].title)).toBeTruthy();
-
-    const categories = Array.from(new Set(publicItems.map((item) => item.category)));
-    expect(categories.length).toBeGreaterThan(1);
-
-    const targetCategory = categories[1];
-    fireEvent.click(screen.getByRole('button', { name: targetCategory }));
-
-    const matching = publicItems.filter((item) => item.category === targetCategory);
-    const nonMatching = publicItems.filter((item) => item.category !== targetCategory);
-    expect(screen.getByText(matching[0].title)).toBeTruthy();
-    if (nonMatching.length > 0) {
-      expect(screen.queryByText(nonMatching[0].title)).toBeNull();
-    }
-
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(matching[0].title, 'i') }));
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toBeTruthy();
-    expect(within(dialog).getByText(matching[0].description)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /关闭|Close/i }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/网络|重试/);
+    expect(screen.queryByText(/潮汐与灯塔品牌视觉系统/)).toBeNull();
   });
 
-  it('loads dynamic public artworks from /api/v1/public/artworks when available', async () => {
+  it('shows genuine empty state on 200 [] without rendering demo artworks', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ items: [], total: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    render(<ArtApp />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/暂无公开作品/)).toBeTruthy();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/潮汐与灯塔品牌视觉系统/)).toBeNull();
+  });
+
+  it('filters live public artworks by category and opens accessible ArtworkLightbox', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -77,18 +143,39 @@ describe('ArtApp (Public Partner Design Portfolio)', () => {
           JSON.stringify({
             items: [
               {
-                id: 'dyn-1',
-                title: '动态上线的视觉作品',
-                description: '来自 PostgreSQL 后端实时公开列表',
-                category: '动态插画',
+                id: 'pub-1',
+                title: '港湾字标系统',
+                description: '品牌规范说明',
+                category: '品牌视觉',
                 year: 2026,
                 visibility: 'public',
-                tags: ['WebP'],
-                cover_url: '/media/public/dyn-1.webp',
-                thumb_url: '/media/public/dyn-1_thumb.webp',
+                tags: ['字标'],
+                cover_url: '/media/public/pub-1.webp',
+                thumb_url: '/media/public/pub-1_thumb.webp',
+              },
+              {
+                id: 'pub-2',
+                title: '空间排版草图',
+                description: '交互网格说明',
+                category: '交互界面',
+                year: 2026,
+                visibility: 'public',
+                tags: ['网格'],
+                cover_url: '/media/public/pub-2.webp',
+                thumb_url: '/media/public/pub-2_thumb.webp',
+              },
+              {
+                id: 'leak-guard',
+                title: '不应出现的私密条目',
+                description: 'private should be filtered',
+                category: '私密',
+                year: 2026,
+                visibility: 'private',
+                tags: [],
+                cover_url: '/api/v1/media/leak',
               },
             ],
-            total: 1,
+            total: 3,
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
@@ -98,7 +185,19 @@ describe('ArtApp (Public Partner Design Portfolio)', () => {
     render(<ArtApp />);
 
     await waitFor(() => {
-      expect(screen.getByText('动态上线的视觉作品')).toBeTruthy();
+      expect(screen.getByText('港湾字标系统')).toBeTruthy();
     });
+    expect(screen.queryByText('不应出现的私密条目')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '交互界面' }));
+    expect(screen.getByText('空间排版草图')).toBeTruthy();
+    expect(screen.queryByText('港湾字标系统')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /空间排版草图/i }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('交互网格说明')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

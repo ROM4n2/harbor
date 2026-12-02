@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { artworks, filterPublicArtworks } from '../data/artworks';
-import { profile } from '../data/profile';
-import { projects } from '../data/projects';
-import type { ArtworkItem } from '../types/content';
+import { profile } from '@/data/profile';
+import { projects } from '@/data/projects';
+import { filterPublicArtworks } from '@/features/artworks/ArtworkGallery';
+import type { ArtworkItem } from '@/shared/types/content';
 
-describe('M2 Content Contracts', () => {
+describe('M2.5 Content Contracts', () => {
   it('profile exposes complete job-search identity and target roles', () => {
     expect(profile.name.trim().length).toBeGreaterThan(0);
     expect(profile.headline.trim().length).toBeGreaterThan(0);
@@ -37,43 +37,30 @@ describe('M2 Content Contracts', () => {
     }
   });
 
-  it('artworks have unique IDs, valid visibility, and public selector excludes private items', () => {
-    expect(artworks.length).toBeGreaterThan(0);
-    const seenIds = new Set<string>();
-
-    for (const item of artworks) {
-      expect(item.id.trim().length).toBeGreaterThan(0);
-      expect(seenIds.has(item.id)).toBe(false);
-      seenIds.add(item.id);
-
-      expect(item.title.trim().length).toBeGreaterThan(0);
-      expect(item.description.trim().length).toBeGreaterThan(0);
-      expect(['public', 'private']).toContain(item.visibility);
-      expect(item.tags.length).toBeGreaterThan(0);
-      expect(item.coverUrl.trim().length).toBeGreaterThan(0);
-      expect(item.category.trim().length).toBeGreaterThan(0);
-      expect(item.year).toBeGreaterThanOrEqual(2020);
-    }
-
-    const publicFromData = filterPublicArtworks(artworks);
-    expect(publicFromData.length).toBeGreaterThan(0);
-    expect(publicFromData.every((item) => item.visibility === 'public')).toBe(true);
-
-    const mixedFixture: ArtworkItem[] = [
-      ...publicFromData,
+  it('filterPublicArtworks strictly excludes private items and retains public items', () => {
+    const fixture: ArtworkItem[] = [
+      {
+        id: 'public-fixture',
+        title: 'Public Study',
+        description: 'Visible on art.',
+        visibility: 'public',
+        tags: ['ui'],
+        coverUrl: '/media/public/pub.webp',
+        category: 'UI',
+        year: 2026,
+      },
       {
         id: 'private-draft-fixture',
         title: 'Internal Draft',
         description: 'Should never be exposed on art subdomain',
         visibility: 'private',
         tags: ['draft'],
-        coverUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        coverUrl: '/api/v1/media/priv',
         category: 'Sketch',
         year: 2026,
       },
     ];
-    const filtered = filterPublicArtworks(mixedFixture);
-    expect(filtered.some((item) => item.id === 'private-draft-fixture')).toBe(false);
-    expect(filtered.length).toBe(publicFromData.length);
+    const filtered = filterPublicArtworks(fixture);
+    expect(filtered.map((item) => item.id)).toEqual(['public-fixture']);
   });
 });

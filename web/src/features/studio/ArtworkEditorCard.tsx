@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
-import type { ArtworkItem, ArtworkUpdatePayload, ArtworkVisibility } from '../types/content';
+import type { ArtworkItem, ArtworkUpdatePayload, ArtworkVisibility } from '@/shared/types/content';
+import { Button } from '@/shared/ui/button';
 
 interface ArtworkEditorCardProps {
   artwork: ArtworkItem;
@@ -121,24 +122,19 @@ export function ArtworkEditorCard({
               className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
             />
             <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleSaveEdit}
-                className="rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-              >
+              <Button size="sm" disabled={busy} onClick={() => void handleSaveEdit()}>
                 保存修改
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   syncFieldsFromArtwork();
                   setEditing(false);
                 }}
-                className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs text-stone-700"
               >
                 取消
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -161,36 +157,37 @@ export function ArtworkEditorCard({
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             aria-label={`${toggleActionLabel} ${artwork.title}`}
             onClick={() => void onUpdate(artwork.id, { visibility: nextVisibility }).catch(() => {})}
-            className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-500 disabled:opacity-50"
           >
             {toggleActionLabel}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy}
             aria-label={`编辑 ${artwork.title}`}
             onClick={() => {
               syncFieldsFromArtwork();
               setEditing((prev) => !prev);
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-700 hover:border-stone-500 disabled:opacity-50"
           >
             <Pencil className="h-3 w-3" /> 编辑
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
             disabled={busy}
             aria-label={`删除 ${artwork.title}`}
-            onClick={() => onDelete(artwork.id)}
-            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+            onClick={() => void onDelete(artwork.id)}
+            className="ml-auto"
           >
             <Trash2 className="h-3 w-3" /> 删除
-          </button>
+          </Button>
         </div>
       </div>
     </article>

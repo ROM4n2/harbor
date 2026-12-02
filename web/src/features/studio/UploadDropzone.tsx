@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ChangeEvent, type DragEvent } from 'react';
 import { ImagePlus, X } from 'lucide-react';
-import { validateUploadFile } from '../api/harborApi';
-import type { UploadLimits } from '../types/content';
+import { validateUploadFile } from '@/shared/api/harborApi';
+import type { UploadLimits } from '@/shared/types/content';
 
 interface UploadDropzoneProps {
   limits: UploadLimits | null;

@@ -1,21 +1,23 @@
 import { useState } from 'react';
 import { ArrowUpRight, Code2, Cpu, ShieldCheck, Terminal } from 'lucide-react';
-import { ProjectModal } from '../components/ProjectModal';
-import { profile } from '../data/profile';
-import { projects } from '../data/projects';
-import type { ProjectItem } from '../types/content';
+import { Link } from 'react-router';
+import { profile } from '@/data/profile';
+import { projects } from '@/data/projects';
+import { ProjectModal } from '@/features/portfolio/ProjectModal';
+import type { ProjectItem } from '@/shared/types/content';
+import { Button } from '@/shared/ui/button';
 
-export function PortfolioApp() {
+export function PortfolioPage() {
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2.5">
             <Terminal className="h-5 w-5 text-sky-400" />
             <span className="font-semibold tracking-tight text-white">{profile.name}</span>
-          </div>
+          </Link>
           <nav className="flex items-center gap-5 text-sm text-slate-300">
             <a href="#projects" className="transition hover:text-white">
               核心项目
@@ -91,15 +93,15 @@ export function PortfolioApp() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => setSelectedProject(project)}
                   aria-label={`查看架构细节：${project.title}`}
-                  className="mt-5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2 text-sm font-medium text-white transition hover:border-sky-400 hover:bg-sky-500/20"
+                  className="mt-5"
                 >
                   <span>查看架构细节</span>
                   <ArrowUpRight className="h-4 w-4" />
-                </button>
+                </Button>
               </article>
             ))}
           </div>

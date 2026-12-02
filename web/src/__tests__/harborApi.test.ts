@@ -3,16 +3,18 @@ import {
   HarborApiError,
   fetchMe,
   fetchMetaLimits,
+  fetchPublicArtworks,
   login,
   validateUploadFile,
-} from '../api/harborApi';
-import type { UploadLimits } from '../types/content';
+} from '@/shared/api/harborApi';
+import { createHarborQueryClient } from '@/shared/query/queryClient';
+import type { UploadLimits } from '@/shared/types/content';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('harborApi client and SSOT limits', () => {
+describe('harborApi client, queryClient, and SSOT limits', () => {
   it('extracts Retry-After seconds from 429 response and maps 413/415/401/403/503 to readable Chinese errors', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -117,5 +119,26 @@ describe('harborApi client and SSOT limits', () => {
 
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     await expect(fetchMe()).rejects.toMatchObject({ status: 0, errorClass: 'network' });
+  });
+
+  it('createHarborQueryClient forwards AbortSignal to queryFn callers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ items: [], total: 0 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = createHarborQueryClient();
+    await client.fetchQuery({
+      queryKey: ['public-artworks'],
+      queryFn: ({ signal }) => fetchPublicArtworks(signal),
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/public/artworks',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 });

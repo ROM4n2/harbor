@@ -1,37 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
-import { HarborApiError, fetchAuditLogs } from '../api/harborApi';
-import type { AuditLogItem } from '../types/content';
+import { HarborApiError, fetchAuditLogs } from '@/shared/api/harborApi';
+import { Button } from '@/shared/ui/button';
 
 export function AuditLogPanel() {
-  const [items, setItems] = useState<AuditLogItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: ['audit-logs', 50, 0],
+    queryFn: ({ signal }) => fetchAuditLogs(50, 0, signal),
+  });
 
-  const loadLogs = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchAuditLogs(50, 0, signal);
-      if (signal?.aborted) return;
-      setItems(res.items);
-      setTotal(res.total);
-    } catch (err) {
-      if (signal?.aborted) return;
-      setError(err instanceof HarborApiError ? err.message : '加载审计日志失败');
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadLogs(controller.signal);
-    return () => controller.abort();
-  }, [loadLogs]);
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const errorMessage = error
+    ? error instanceof HarborApiError
+      ? error.message
+      : '加载审计日志失败'
+    : null;
 
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -40,22 +24,18 @@ export function AuditLogPanel() {
           <ShieldCheck className="h-5 w-5 text-amber-700" />
           <h2 className="text-lg font-semibold text-stone-900">安全审计日志（共 {total} 条）</h2>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadLogs()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-500"
-        >
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
           <RefreshCw className="h-3.5 w-3.5" /> 刷新
-        </button>
+        </Button>
       </div>
 
-      {error && (
+      {errorMessage && (
         <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
+          {errorMessage}
         </p>
       )}
 
-      {loading ? (
+      {isPending ? (
         <p className="text-sm text-stone-500">正在加载审计记录…</p>
       ) : items.length === 0 ? (
         <p className="text-sm text-stone-500">暂无审计记录。</p>
