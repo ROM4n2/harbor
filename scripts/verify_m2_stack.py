@@ -99,6 +99,21 @@ def _check_compose(text: str, errors: list[str]) -> None:
         errors.append("[COMPOSE] Private bridge network harbor-net missing")
 
 
+SECRET_ENV_KEYS = (
+    "HARBOR_POSTGRES_PASSWORD",
+    "HARBOR_REDIS_PASSWORD",
+    "HARBOR_SESSION_SECRET",
+)
+PLACEHOLDER_PREFIXES = ("replace-with-", "change-me-", "example-", "placeholder-")
+
+
+def _is_placeholder_secret(val: str) -> bool:
+    lowered = val.strip().lower()
+    if lowered.startswith(PLACEHOLDER_PREFIXES):
+        return True
+    return lowered.startswith("<") and lowered.endswith(">")
+
+
 def _check_env_example(text: str, errors: list[str]) -> None:
     if not text:
         return
@@ -112,6 +127,14 @@ def _check_env_example(text: str, errors: list[str]) -> None:
     for key in REQUIRED_ENV_KEYS:
         if key not in vals or not vals[key]:
             errors.append(f"[ENV] Missing or empty required key in .env.example: {key}")
+    for sec_key in SECRET_ENV_KEYS:
+        val = vals.get(sec_key, "")
+        if val and not _is_placeholder_secret(val):
+            errors.append(f"[SECRET] {sec_key} in .env.example must be an explicit placeholder (e.g. change-me-*)")
+    dsn = vals.get("HARBOR_DATABASE_URL", "")
+    dsn_match = re.match(r"^postgres(?:ql)?://[^:]+:([^@]+)@", dsn)
+    if dsn_match and not _is_placeholder_secret(dsn_match.group(1)):
+        errors.append("[SECRET] HARBOR_DATABASE_URL password in .env.example must be an explicit placeholder")
 
 
 def _extract_location_blocks(http_text: str, prefix: str) -> list[str]:

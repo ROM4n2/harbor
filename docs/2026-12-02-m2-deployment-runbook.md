@@ -5,16 +5,25 @@
 
 ---
 
-## 1. 上线前核查（VPS1 本机）
+## 1. 上线前核查与拉取 M2 代码（VPS1 本机）
+
+VPS1 `/srv/harbor` 当前检出的是 M1（`master`），不含 `server/` 与 M2 Compose 服务定义；构建前必须先拉取 M2 代码：
 
 ```bash
 df -h /var/lib/docker /var/backups
 ss -tulnp | grep -E ':(80|443|8443|8444|18080)\b'   # 确认 18080 空闲
+
+cd /srv/harbor
+git fetch origin
+# 若已合入 PR 到 master：
+git checkout master && git pull --ff-only origin master
+# 若在 PR 合并前先于测试/分支验证：
+# git checkout feat/m2-backend-co-creation && git pull --ff-only origin feat/m2-backend-co-creation
 ```
 
 ## 2. 配置 `.env`（不入库）
 
-在既有 M1 `.env` 基础上对照 `deploy/compose/.env.example` 补齐 M2 变量并生成强口令：
+在既有 M1 `.env` 基础上对照 `deploy/compose/.env.example` 补齐 M2 变量并**重新生成**强口令（切勿复用模板占位符；`HARBOR_SESSION_SECRET` 同时作为审计日志 `IPHashSalt`）：
 
 ```bash
 openssl rand -hex 32   # 填入 HARBOR_SESSION_SECRET
