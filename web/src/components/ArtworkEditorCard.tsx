@@ -26,19 +26,30 @@ export function ArtworkEditorCard({
   const nextVisibility: ArtworkVisibility = artwork.visibility === 'public' ? 'private' : 'public';
   const toggleActionLabel = artwork.visibility === 'public' ? '转为私密' : '转为公开';
 
+  const syncFieldsFromArtwork = () => {
+    setTitle(artwork.title);
+    setCategory(artwork.category);
+    setDescription(artwork.description);
+    setTagsText(artwork.tags.join(', '));
+  };
+
   const handleSaveEdit = async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) return;
-    await onUpdate(artwork.id, {
-      title: trimmedTitle,
-      category: category.trim(),
-      description: description.trim(),
-      tags: tagsText
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-    });
-    setEditing(false);
+    try {
+      await onUpdate(artwork.id, {
+        title: trimmedTitle,
+        category: category.trim(),
+        description: description.trim(),
+        tags: tagsText
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      });
+      setEditing(false);
+    } catch {
+      // Error surfaced by parent studioError alert; keep editor open for retry.
+    }
   };
 
   return (
@@ -120,7 +131,10 @@ export function ArtworkEditorCard({
               </button>
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  syncFieldsFromArtwork();
+                  setEditing(false);
+                }}
                 className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs text-stone-700"
               >
                 取消
@@ -160,7 +174,10 @@ export function ArtworkEditorCard({
             type="button"
             disabled={busy}
             aria-label={`编辑 ${artwork.title}`}
-            onClick={() => setEditing((prev) => !prev)}
+            onClick={() => {
+              syncFieldsFromArtwork();
+              setEditing((prev) => !prev);
+            }}
             className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-700 hover:border-stone-500 disabled:opacity-50"
           >
             <Pencil className="h-3 w-3" /> 编辑

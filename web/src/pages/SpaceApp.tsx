@@ -58,13 +58,14 @@ export function SpaceApp() {
   const [cardBusy, setCardBusy] = useState(false);
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
 
+  const countingDown = countdownSeconds > 0;
   useEffect(() => {
-    if (countdownSeconds <= 0) return;
+    if (!countingDown) return;
     const timer = window.setInterval(() => {
       setCountdownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [countdownSeconds]);
+  }, [countingDown]);
 
   const loadWorkspaceData = useCallback(async (signal?: AbortSignal) => {
     const [fetchedLimits, fetchedArtworks] = await Promise.all([
@@ -75,6 +76,7 @@ export function SpaceApp() {
     setLimits(fetchedLimits);
     setArtworks(fetchedArtworks.items);
     setCounts(fetchedArtworks.counts);
+    setStudioError(null);
   }, []);
 
   useEffect(() => {
@@ -83,8 +85,14 @@ export function SpaceApp() {
       .then(async (me) => {
         if (controller.signal.aborted) return;
         setUser(me);
-        if (me) {
+        if (!me) return;
+        try {
           await loadWorkspaceData(controller.signal);
+        } catch (workspaceErr) {
+          if (controller.signal.aborted) return;
+          setStudioError(
+            workspaceErr instanceof HarborApiError ? workspaceErr.message : '加载工作台数据失败',
+          );
         }
       })
       .catch((err) => {
@@ -102,13 +110,20 @@ export function SpaceApp() {
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setAuthError(null);
+    setStudioError(null);
     setLoginBusy(true);
     try {
       const signedIn = await login(username.trim(), password);
       setUser(signedIn);
       setPassword('');
       setCountdownSeconds(0);
-      await loadWorkspaceData();
+      try {
+        await loadWorkspaceData();
+      } catch (workspaceErr) {
+        setStudioError(
+          workspaceErr instanceof HarborApiError ? workspaceErr.message : '加载工作台数据失败',
+        );
+      }
     } catch (err) {
       if (err instanceof HarborApiError) {
         if (err.status === 429 && err.retryAfterSeconds) {
@@ -125,6 +140,8 @@ export function SpaceApp() {
 
   const handleLogout = async (allDevices: boolean) => {
     setStudioError(null);
+    setAuthError(null);
+    setStudioNotice(null);
     try {
       if (allDevices) {
         await logoutAll();
@@ -133,8 +150,16 @@ export function SpaceApp() {
       }
       setUser(null);
       setArtworks([]);
+      setCounts({ public: 0, private: 0, total: 0 });
       setActiveTab('studio');
     } catch (err) {
+      if (err instanceof HarborApiError && err.status === 401) {
+        setUser(null);
+        setArtworks([]);
+        setCounts({ public: 0, private: 0, total: 0 });
+        setActiveTab('studio');
+        return;
+      }
       setStudioError(err instanceof HarborApiError ? err.message : '退出登录失败');
     }
   };
@@ -166,12 +191,9 @@ export function SpaceApp() {
     setPublishBusy(true);
     try {
       const created = await createArtwork(formData);
-      setArtworks((prev) => [created, ...prev]);
-      setCounts((prev) => ({
-        public: prev.public + (created.visibility === 'public' ? 1 : 0),
-        private: prev.private + (created.visibility === 'private' ? 1 : 0),
-        total: prev.total + 1,
-      }));
+      const refreshed = await fetchSpaceArtworks();
+      setArtworks(refreshed.items);
+      setCounts(refreshed.counts);
       setFile(null);
       setTitle('');
       setDescription('');
@@ -192,13 +214,13 @@ export function SpaceApp() {
     setCardBusy(true);
     setStudioError(null);
     try {
-      const updated = await updateArtwork(id, patch);
-      setArtworks((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      await updateArtwork(id, patch);
       const refreshed = await fetchSpaceArtworks();
       setCounts(refreshed.counts);
       setArtworks(refreshed.items);
     } catch (err) {
       setStudioError(err instanceof HarborApiError ? err.message : '更新作品失败');
+      throw err;
     } finally {
       setCardBusy(false);
     }
@@ -209,16 +231,9 @@ export function SpaceApp() {
     setStudioError(null);
     try {
       await deleteArtwork(id);
-      setArtworks((prev) => prev.filter((item) => item.id !== id));
-      setCounts((prev) => {
-        const removed = artworks.find((item) => item.id === id);
-        if (!removed) return prev;
-        return {
-          public: Math.max(0, prev.public - (removed.visibility === 'public' ? 1 : 0)),
-          private: Math.max(0, prev.private - (removed.visibility === 'private' ? 1 : 0)),
-          total: Math.max(0, prev.total - 1),
-        };
-      });
+      const refreshed = await fetchSpaceArtworks();
+      setArtworks(refreshed.items);
+      setCounts(refreshed.counts);
     } catch (err) {
       setStudioError(err instanceof HarborApiError ? err.message : '删除作品失败');
     } finally {

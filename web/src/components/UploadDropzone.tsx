@@ -52,6 +52,7 @@ export function UploadDropzone({
 
   const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
     acceptFile(event.target.files?.[0]);
+    event.target.value = '';
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -60,7 +61,11 @@ export function UploadDropzone({
     acceptFile(event.dataTransfer.files?.[0]);
   };
 
-  const maxSizeMb = limits ? (limits.max_upload_bytes / (1024 * 1024)).toFixed(0) : '...';
+  const sizeLabel = !limits
+    ? '...'
+    : limits.max_upload_bytes >= 1024 * 1024
+      ? `${(limits.max_upload_bytes / (1024 * 1024)).toFixed(0)} MB`
+      : `${Math.max(1, Math.round(limits.max_upload_bytes / 1024))} KB`;
   const acceptAttr = limits
     ? [...limits.allowed_extensions, ...limits.allowed_mime_types].join(',')
     : '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';
@@ -90,7 +95,7 @@ export function UploadDropzone({
           </label>
           <span className="text-sm text-stone-600"> 或直接拖拽到此处</span>
           <p className="text-xs text-stone-500">
-            单张上限 {maxSizeMb} MB，支持 PNG / JPG / WebP（后端自动转 WebP 与缩略图）
+            单张上限 {sizeLabel}，支持 PNG / JPG / WebP（后端自动转 WebP 与缩略图）
           </p>
         </div>
 

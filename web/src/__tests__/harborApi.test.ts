@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HarborApiError,
+  fetchMe,
   fetchMetaLimits,
   login,
   validateUploadFile,
@@ -92,5 +93,29 @@ describe('harborApi client and SSOT limits', () => {
 
     const okWebp = new File([new Uint8Array(512)], 'good.webp', { type: 'image/webp' });
     expect(validateUploadFile(okWebp, customLimits)).toBeNull();
+  });
+
+  it('fetchMe returns null only on 401 and throws on 503 or network error', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'unauthorized', error_class: 'permanent' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(fetchMe()).resolves.toBeNull();
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code: 'redis_down', error_class: 'retryable' } }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(fetchMe()).rejects.toMatchObject({ status: 503, errorClass: 'retryable' });
+
+    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    await expect(fetchMe()).rejects.toMatchObject({ status: 0, errorClass: 'network' });
   });
 });

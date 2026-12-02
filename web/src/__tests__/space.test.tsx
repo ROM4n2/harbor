@@ -204,4 +204,40 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       expect(screen.getByText('auth.login')).toBeTruthy();
     });
   });
+
+  it('surfaces workspace 503 error in studio view and resets cleanly on 401 logout', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks')) {
+        return jsonResponse(
+          { error: { code: 'db_unavailable', message: 'db down', error_class: 'retryable' } },
+          503,
+        );
+      }
+      if (url.endsWith('/api/v1/auth/logout') && method === 'POST') {
+        return jsonResponse({ error: { code: 'unauthorized', error_class: 'permanent' } }, 401);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/暂不可用|重试/);
+
+    // Clicking logout when session was already revoked (401) returns cleanly to login view
+    fireEvent.click(screen.getByRole('button', { name: /退出登录/i }));
+    await waitFor(() => {
+      expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
