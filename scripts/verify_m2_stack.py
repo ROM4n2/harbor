@@ -83,7 +83,7 @@ def _check_compose(text: str, errors: list[str]) -> None:
 
     for db_svc in ("harbor-postgres", "harbor-redis"):
         block = _extract_service_block(text, db_svc)
-        if re.search(r"^\s+ports:\s*$", block, re.MULTILINE):
+        if re.search(r"^\s+ports:", block, re.MULTILINE):
             errors.append(f"[COMPOSE] Service '{db_svc}' must not expose host ports")
 
     api_block = _extract_service_block(text, "harbor-api")
@@ -173,8 +173,12 @@ def _check_scripts(errors: list[str]) -> None:
             errors.append(f"[BACKUP] {rel} must verify or emit sha256sum")
         if "backup" in rel and "pg_dump" not in text:
             errors.append(f"[BACKUP] {rel} must invoke pg_dump")
-        if "restore" in rel and "pg_restore" not in text:
-            errors.append(f"[BACKUP] {rel} must invoke pg_restore")
+        if "restore" in rel:
+            if "pg_restore" not in text:
+                errors.append(f"[BACKUP] {rel} must invoke pg_restore")
+            for guard in ("HARBOR_POSTGRES_DB", "/var/lib/harbor/media", "^[a-zA-Z0-9_]+$"):
+                if guard not in text:
+                    errors.append(f"[BACKUP] {rel} missing production-clobber guard token '{guard}'")
 
 
 def main() -> int:

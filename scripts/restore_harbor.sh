@@ -7,8 +7,8 @@ ENV_FILE="${HARBOR_ENV_FILE:-deploy/compose/.env}"
 usage() {
   cat <<'EOF'
 Usage: restore_harbor.sh --backup-dir <dir> --target-db <db_name> --target-media-dir <dir>
-Safe drill-first restore: verifies SHA256SUMS, restores PostgreSQL dump into target-db,
-and extracts media archive into target-media-dir without overwriting live production.
+Safe drill-first restore: verifies SHA256SUMS, guards against overwriting production DB/media,
+restores PostgreSQL dump into an isolated target-db, and extracts media into an empty target-media-dir.
 EOF
 }
 
@@ -48,15 +48,40 @@ if [[ -z "${BACKUP_DIR}" || -z "${TARGET_DB}" || -z "${TARGET_MEDIA_DIR}" ]]; th
   exit 2
 fi
 
+if [[ ! -f "${ENV_FILE}" ]]; then
+  echo "[FAIL] Missing env file: ${ENV_FILE}" >&2
+  exit 1
+fi
+
 if [[ ! -f "${BACKUP_DIR}/SHA256SUMS" ]]; then
   echo "[FAIL] Missing SHA256SUMS in ${BACKUP_DIR}" >&2
   exit 1
+fi
+
+if [[ ! "${TARGET_DB}" =~ ^[a-zA-Z0-9_]+$ ]]; then
+  echo "[FAIL] Invalid --target-db '${TARGET_DB}': only [a-zA-Z0-9_] allowed" >&2
+  exit 2
 fi
 
 set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
 set +a
+
+if [[ "${TARGET_DB}" == "${HARBOR_POSTGRES_DB:-harbor}" || "${TARGET_DB}" == "postgres" || "${TARGET_DB}" == "template0" || "${TARGET_DB}" == "template1" ]]; then
+  echo "[FAIL] Refusing to overwrite live/system database '${TARGET_DB}'; pass an isolated drill database name" >&2
+  exit 2
+fi
+
+REAL_MEDIA_DIR="$(realpath -m "${TARGET_MEDIA_DIR}")"
+if [[ "${REAL_MEDIA_DIR}" == "/" || "${REAL_MEDIA_DIR}" == "/var/lib/harbor/media"* ]]; then
+  echo "[FAIL] Refusing to extract into production or root path '${REAL_MEDIA_DIR}'" >&2
+  exit 2
+fi
+if [[ -d "${REAL_MEDIA_DIR}" && -n "$(ls -A "${REAL_MEDIA_DIR}")" ]]; then
+  echo "[FAIL] Target media directory '${REAL_MEDIA_DIR}' must be empty for safe drill restore" >&2
+  exit 2
+fi
 
 echo "[INFO] Verifying backup checksums..."
 (
@@ -76,13 +101,13 @@ docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-post
   pg_restore -U "${HARBOR_POSTGRES_USER}" -d "${TARGET_DB}" --clean --if-exists --no-owner \
   < "${BACKUP_DIR}/harbor.pgdump"
 
-echo "[INFO] Extracting media archive into ${TARGET_MEDIA_DIR}..."
-mkdir -p "${TARGET_MEDIA_DIR}"
-tar -xzf "${BACKUP_DIR}/media.tar.gz" -C "${TARGET_MEDIA_DIR}"
+echo "[INFO] Extracting media archive into ${REAL_MEDIA_DIR}..."
+mkdir -p "${REAL_MEDIA_DIR}"
+tar -xzf "${BACKUP_DIR}/media.tar.gz" -C "${REAL_MEDIA_DIR}"
 
 echo "[INFO] Verifying restored row counts in ${TARGET_DB}..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-postgres \
   psql -U "${HARBOR_POSTGRES_USER}" -d "${TARGET_DB}" \
   -c "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM artworks) AS artworks, (SELECT COUNT(*) FROM media_assets) AS media_assets;"
 
-echo "[PASS] Restore drill completed into DB=${TARGET_DB} MEDIA=${TARGET_MEDIA_DIR}"
+echo "[PASS] Restore drill completed into DB=${TARGET_DB} MEDIA=${REAL_MEDIA_DIR}"
