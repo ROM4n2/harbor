@@ -135,6 +135,7 @@ ss -tulnp | grep ':443\b'
 - 2026-12-02：据 VPS 回执更新 §1（443=sing-box、80 空闲、无 IPv6、无 Docker）、新增 §3.0 Docker 安装、§3.4 改为 sing-box 迁移。
 - 2026-12-02：完成上线：sing-box 迁 `127.0.0.1:8443`，harbor-web 接管 80/443，本机穿透验收全绿；补记 `hostnames;`、IDN 手动 DNS、`.dockerignore` 位置三条勘误（§6）。
 - 2026-12-02：证书续期改全自动：新增 `dns_myali` 钩子（`deploy/acme/`）解决阿里云 IDN(Unicode) zone 的 `dns_ali` 失败；selftest 通过、`Le_Webroot=dns_myali`、acme cron 就位，续期后自动 reload nginx。
+- 2026-12-02：部署加固：`nginx worker_connections 4096`；`harbor-web` 增加 healthcheck，探测容器内 `127.0.0.1:8081/healthz`（原 `http://127.0.0.1/` 会被站点 vhost 301 跳到 https 落入代理自签而误判 `unhealthy`），PR #2 合入 master。
 
 ## 6. 上线执行结果与新增勘误（2026-12-02）
 
@@ -168,3 +169,4 @@ ss -tulnp | grep ':443\b'
 - 签发时添加的 `_acme-challenge` TXT 记录可删除。
 - 生产部署顺序：改 sing-box 配置并 `sing-box check` →（低峰）`systemctl restart sing-box` 释放 443 → `docker compose up -d` 由 nginx 接管 80/443 → `nginx -t` + 验收；回滚见 §3.7。
 - 已知量均已确认：`HARBOR_PROXY_SNI=www.bing.com`、sing-box 1.14.5（anytls 支持）、`ufw` 未启用（云安全组放行）。
+- **443 抖动会连带断 SSH**（该 VPS 实测特性）：重启 sing-box 或 docker 重建 harbor-web（都会让 443 监听瞬间消失/重建）时，SSH 会话被踢断且 1~2 分钟内重连被拒。因此动 443 的操作（删/建容器、重启 sing-box）须整段放进 `setsid` 独立会话的脚本里跑（`rm` 也不能在前台，否则抖动把 bash 连坐），或直接从服务商 VNC 控制台执行。日常重建模板见 §3.5 旁注。
