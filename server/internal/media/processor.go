@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -87,7 +88,10 @@ func (p *Processor) Process(ctx context.Context, r io.Reader, maxBytes int64) (*
 	case p.sem <- struct{}{}:
 		defer func() { <-p.sem }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, httperr.ServiceUnavailable("media_decode_timeout", "image processing timed out", ctx.Err())
+		}
+		return nil, httperr.BadRequest("upload_canceled", "upload canceled", ctx.Err())
 	}
 
 	if p.testHookBeforeDecode != nil {

@@ -16,6 +16,7 @@ import (
 	"harbor/server/internal/media"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,6 +26,7 @@ import (
 // TxRunner executes database mutations inside a single transaction.
 type TxRunner interface {
 	WithTx(ctx context.Context, fn func(q db.Querier) error) error
+	WithArtworkTx(ctx context.Context, artworkID uuid.UUID, fn func(q db.Querier) error) error
 }
 
 // Pinger checks readiness of a backend dependency.
@@ -52,6 +54,32 @@ func (r *PGXTxRunner) WithTx(ctx context.Context, fn func(q db.Querier) error) e
 		_ = tx.Rollback(rollbackCtx)
 	}()
 
+	q := db.New(r.Pool).WithTx(tx)
+	if err := fn(q); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// WithArtworkTx locks the target artwork row FOR UPDATE and runs fn inside a transaction.
+func (r *PGXTxRunner) WithArtworkTx(ctx context.Context, artworkID uuid.UUID, fn func(q db.Querier) error) error {
+	if r == nil || r.Pool == nil {
+		return errors.New("postgres pool is nil")
+	}
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
+
+	var lockedID uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT id FROM artworks WHERE id = $1 FOR UPDATE`, artworkID).Scan(&lockedID); err != nil {
+		return err
+	}
 	q := db.New(r.Pool).WithTx(tx)
 	if err := fn(q); err != nil {
 		return err
@@ -106,15 +134,24 @@ type Deps struct {
 	IPHashSalt  string
 }
 
-// NewRouter builds the Gin engine with all Harbor M2 routes and safety middlewares.
+// NewRouter builds the Gin engine and panics if TrustedProxies configuration is invalid.
 func NewRouter(deps Deps) *gin.Engine {
+	r, err := NewRouterChecked(deps)
+	if err != nil {
+		panic(err)
+	}
+	return r
+}
+
+// NewRouterChecked builds the Gin engine and returns an error on invalid proxy configuration.
+func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
 
 	r := gin.New()
-	if len(deps.Config.TrustedProxies) > 0 {
-		_ = r.SetTrustedProxies(deps.Config.TrustedProxies)
+	if err := r.SetTrustedProxies(deps.Config.TrustedProxies); err != nil {
+		return nil, err
 	}
 	r.Use(httperr.RequestIDMiddleware(), httperr.SafeRecovery(deps.Logger))
 
@@ -146,7 +183,7 @@ func NewRouter(deps Deps) *gin.Engine {
 	ownerOnly.Use(auth.RequireRole(deps.Logger, "owner"))
 	ownerOnly.GET("/audit-logs", listAuditLogsHandler(deps))
 
-	return r
+	return r, nil
 }
 
 func readyHandler(deps Deps) gin.HandlerFunc {

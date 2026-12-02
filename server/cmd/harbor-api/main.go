@@ -102,7 +102,7 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 	limiter := auth.NewLoginLimiter(rdb, cfg.LoginMaxAttempts, cfg.LoginWindow)
 	proc := media.NewProcessor(cfg.DecodeConcurrency, cfg.WatermarkText)
 
-	router := api.NewRouter(api.Deps{
+	router, err := api.NewRouterChecked(api.Deps{
 		Config:      cfg,
 		Logger:      logger,
 		Querier:     db.New(pool),
@@ -115,6 +115,9 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 		Store:       store,
 		IPHashSalt:  cfg.SessionSecret,
 	})
+	if err != nil {
+		return fmt.Errorf("configure HTTP router: %w", err)
+	}
 
 	srv := buildHTTPServer(cfg, router)
 	errCh := make(chan error, 1)
@@ -138,6 +141,7 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
 			return fmt.Errorf("graceful shutdown: %w", err)
 		}
 		return <-errCh

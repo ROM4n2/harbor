@@ -120,6 +120,11 @@ func createArtworkHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_multipart", "invalid multipart upload payload", err))
 			return
 		}
+		defer func() {
+			if c.Request.MultipartForm != nil {
+				_ = c.Request.MultipartForm.RemoveAll()
+			}
+		}()
 
 		title := strings.TrimSpace(c.PostForm("title"))
 		if title == "" {
@@ -258,80 +263,47 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		existing, err := deps.Querier.GetArtworkByID(ctx, id)
-		if err != nil {
-			if isNoRows(err) {
-				httperr.WriteError(c, deps.Logger, httperr.NotFound("artwork not found", err))
-				return
-			}
-			httperr.WriteError(c, deps.Logger, classifyDBError(err))
-			return
-		}
-		asset, err := deps.Querier.GetMediaAssetByArtworkID(ctx, id)
-		if err != nil {
-			if isNoRows(err) {
-				httperr.WriteError(c, deps.Logger, httperr.NotFound("artwork media asset not found", err))
-				return
-			}
-			httperr.WriteError(c, deps.Logger, classifyDBError(err))
-			return
-		}
-
-		nextTitle := existing.Title
-		if req.Title != nil {
-			nextTitle = strings.TrimSpace(*req.Title)
-			if nextTitle == "" {
-				httperr.WriteError(c, deps.Logger, httperr.BadRequest("missing_title", "title must not be empty", nil))
-				return
-			}
-		}
-		nextDesc := existing.Description
-		if req.Description != nil {
-			nextDesc = strings.TrimSpace(*req.Description)
-		}
-		nextCat := existing.Category
-		if req.Category != nil {
-			nextCat = strings.TrimSpace(*req.Category)
-		}
-		nextYear := existing.Year
-		if req.Year != nil {
-			if *req.Year < 1900 || *req.Year > 2100 {
-				httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_year", "year must be between 1900 and 2100", nil))
-				return
-			}
-			nextYear = *req.Year
-		}
-		nextVis := existing.Visibility
-		if req.Visibility != nil {
-			nextVis = strings.TrimSpace(*req.Visibility)
-			if nextVis != "public" && nextVis != "private" {
-				httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_visibility", "visibility must be public or private", nil))
-				return
-			}
-		}
-		nextTags := existing.Tags
-		if req.Tags != nil {
-			nextTags = *req.Tags
-		}
-		nextSort := existing.SortOrder
-		if req.SortOrder != nil {
-			nextSort = *req.SortOrder
-		}
-
-		moved := media.SavedMedia{FullKey: asset.ObjectKey, ThumbKey: asset.ThumbKey}
-		visChanged := nextVis != existing.Visibility
-		if visChanged {
-			moved, err = deps.Store.MoveVisibility(ctx, existing.Visibility, nextVis, asset.ObjectKey, asset.ThumbKey)
-			if err != nil {
-				httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("media_move_failed", "failed to update media visibility", err))
-				return
-			}
-		}
-
 		var updatedArtwork db.Artwork
 		var updatedAsset db.MediaAsset
-		txErr := deps.TxRunner.WithTx(ctx, func(q db.Querier) error {
-			var err error
+		var movedOnDisk bool
+		var fromVis string
+		var toVis string
+		var moved media.SavedMedia
+		var visChanged bool
+
+		txErr := deps.TxRunner.WithArtworkTx(ctx, id, func(q db.Querier) error {
+			existing, err := q.GetArtworkByID(ctx, id)
+			if err != nil {
+				if isNoRows(err) {
+					return httperr.NotFound("artwork not found", err)
+				}
+				return err
+			}
+			asset, err := q.GetMediaAssetByArtworkID(ctx, id)
+			if err != nil {
+				if isNoRows(err) {
+					return httperr.NotFound("artwork media asset not found", err)
+				}
+				return err
+			}
+
+			nextTitle, nextDesc, nextCat, nextYear, nextVis, nextTags, nextSort, valErr := applyArtworkPatch(existing, req)
+			if valErr != nil {
+				return valErr
+			}
+
+			fromVis = existing.Visibility
+			toVis = nextVis
+			visChanged = nextVis != existing.Visibility
+			moved = media.SavedMedia{FullKey: asset.ObjectKey, ThumbKey: asset.ThumbKey}
+			if visChanged {
+				moved, err = deps.Store.MoveVisibility(ctx, existing.Visibility, nextVis, asset.ObjectKey, asset.ThumbKey)
+				if err != nil {
+					return httperr.ServiceUnavailable("media_move_failed", "failed to update media visibility", err)
+				}
+				movedOnDisk = true
+			}
+
 			updatedArtwork, err = q.UpdateArtwork(ctx, db.UpdateArtworkParams{
 				ID:             id,
 				Title:          nextTitle,
@@ -355,12 +327,16 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 			return err
 		})
 		if txErr != nil {
-			if visChanged {
+			if movedOnDisk {
 				rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 				defer cancel()
-				if _, rbErr := deps.Store.MoveVisibility(rbCtx, nextVis, existing.Visibility, moved.FullKey, moved.ThumbKey); rbErr != nil {
+				if _, rbErr := deps.Store.MoveVisibility(rbCtx, toVis, fromVis, moved.FullKey, moved.ThumbKey); rbErr != nil {
 					deps.Logger.Error("failed to roll back media visibility move", "error", rbErr)
 				}
+			}
+			if isNoRows(txErr) {
+				httperr.WriteError(c, deps.Logger, httperr.NotFound("artwork not found", txErr))
+				return
 			}
 			httperr.WriteError(c, deps.Logger, classifyDBError(txErr))
 			return
@@ -373,11 +349,52 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 			TargetID:   updatedArtwork.ID.String(),
 			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
 			Result:     "ok",
-			Detail:     map[string]any{"visibility": nextVis, "visibility_changed": visChanged},
+			Detail:     map[string]any{"visibility": toVis, "visibility_changed": visChanged},
 		})
 
 		c.JSON(http.StatusOK, gin.H{"item": toArtworkResponse(updatedArtwork, &updatedAsset)})
 	}
+}
+
+func applyArtworkPatch(existing db.Artwork, req updateArtworkRequest) (string, string, string, int32, string, []string, int32, error) {
+	nextTitle := existing.Title
+	if req.Title != nil {
+		nextTitle = strings.TrimSpace(*req.Title)
+		if nextTitle == "" {
+			return "", "", "", 0, "", nil, 0, httperr.BadRequest("missing_title", "title must not be empty", nil)
+		}
+	}
+	nextDesc := existing.Description
+	if req.Description != nil {
+		nextDesc = strings.TrimSpace(*req.Description)
+	}
+	nextCat := existing.Category
+	if req.Category != nil {
+		nextCat = strings.TrimSpace(*req.Category)
+	}
+	nextYear := existing.Year
+	if req.Year != nil {
+		if *req.Year < 1900 || *req.Year > 2100 {
+			return "", "", "", 0, "", nil, 0, httperr.BadRequest("invalid_year", "year must be between 1900 and 2100", nil)
+		}
+		nextYear = *req.Year
+	}
+	nextVis := existing.Visibility
+	if req.Visibility != nil {
+		nextVis = strings.TrimSpace(*req.Visibility)
+		if nextVis != "public" && nextVis != "private" {
+			return "", "", "", 0, "", nil, 0, httperr.BadRequest("invalid_visibility", "visibility must be public or private", nil)
+		}
+	}
+	nextTags := existing.Tags
+	if req.Tags != nil {
+		nextTags = cleanTags(*req.Tags)
+	}
+	nextSort := existing.SortOrder
+	if req.SortOrder != nil {
+		nextSort = *req.SortOrder
+	}
+	return nextTitle, nextDesc, nextCat, nextYear, nextVis, nextTags, nextSort, nil
 }
 
 func deleteArtworkHandler(deps Deps) gin.HandlerFunc {

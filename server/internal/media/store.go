@@ -24,7 +24,9 @@ type MediaStore interface {
 
 // LocalStore stores WebP files under <root>/public and <root>/private with atomic writes.
 type LocalStore struct {
-	root string
+	root                     string
+	testHookAfterFullWrite   func()
+	testHookBeforeThumbMove  func() error
 }
 
 // NewLocalStore initializes public/ and private/ directories under root.
@@ -71,6 +73,9 @@ func (s *LocalStore) Save(ctx context.Context, visibility, assetID string, fullB
 
 	if err := writeAtomic(ctx, fullPath, fullBytes); err != nil {
 		return SavedMedia{}, err
+	}
+	if s.testHookAfterFullWrite != nil {
+		s.testHookAfterFullWrite()
 	}
 	if err := writeAtomic(ctx, thumbPath, thumbBytes); err != nil {
 		_ = removeIfExists(context.WithoutCancel(ctx), fullPath)
@@ -130,6 +135,12 @@ func (s *LocalStore) MoveVisibility(ctx context.Context, fromVis, toVis, fullKey
 
 	if err := os.Rename(srcFull, dstFull); err != nil {
 		return SavedMedia{}, fmt.Errorf("move full media: %w", err)
+	}
+	if s.testHookBeforeThumbMove != nil {
+		if hookErr := s.testHookBeforeThumbMove(); hookErr != nil {
+			_ = os.Rename(dstFull, srcFull)
+			return SavedMedia{}, hookErr
+		}
 	}
 	if err := os.Rename(srcThumb, dstThumb); err != nil {
 		_ = os.Rename(dstFull, srcFull)

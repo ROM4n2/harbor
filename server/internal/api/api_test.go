@@ -27,6 +27,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/redis/go-redis/v9"
 )
@@ -38,11 +39,22 @@ type fakePinger struct {
 func (p *fakePinger) Ping(context.Context) error { return p.err }
 
 type memRepo struct {
-	mu       sync.Mutex
-	users    map[string]db.User
-	artworks map[uuid.UUID]db.Artwork
-	media    map[uuid.UUID]db.MediaAsset
-	audits   []db.AuditLog
+	mu             sync.Mutex
+	inTx           bool
+	users          map[string]db.User
+	artworks       map[uuid.UUID]db.Artwork
+	media          map[uuid.UUID]db.MediaAsset
+	audits         []db.AuditLog
+	failNextUpdate bool
+	failNextCreate bool
+}
+
+func (m *memRepo) lock() func() {
+	if m.inTx {
+		return func() {}
+	}
+	m.mu.Lock()
+	return m.mu.Unlock
 }
 
 func newMemRepo() *memRepo {
@@ -55,6 +67,7 @@ func newMemRepo() *memRepo {
 
 func (m *memRepo) clone() *memRepo {
 	cp := newMemRepo()
+	cp.inTx = true
 	for k, v := range m.users {
 		cp.users[k] = v
 	}
@@ -65,6 +78,8 @@ func (m *memRepo) clone() *memRepo {
 		cp.media[k] = v
 	}
 	cp.audits = append(cp.audits, m.audits...)
+	cp.failNextCreate = m.failNextCreate
+	cp.failNextUpdate = m.failNextUpdate
 	return cp
 }
 
@@ -72,6 +87,27 @@ func (m *memRepo) WithTx(_ context.Context, fn func(q db.Querier) error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	snap := m.clone()
+	m.failNextCreate = false
+	m.failNextUpdate = false
+	if err := fn(snap); err != nil {
+		return err
+	}
+	m.users = snap.users
+	m.artworks = snap.artworks
+	m.media = snap.media
+	m.audits = snap.audits
+	return nil
+}
+
+func (m *memRepo) WithArtworkTx(_ context.Context, artworkID uuid.UUID, fn func(q db.Querier) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.artworks[artworkID]; !ok {
+		return pgx.ErrNoRows
+	}
+	snap := m.clone()
+	m.failNextCreate = false
+	m.failNextUpdate = false
 	if err := fn(snap); err != nil {
 		return err
 	}
@@ -114,6 +150,10 @@ func (m *memRepo) UpsertWhitelistUser(_ context.Context, arg db.UpsertWhitelistU
 }
 
 func (m *memRepo) CreateArtwork(_ context.Context, arg db.CreateArtworkParams) (db.Artwork, error) {
+	if m.failNextCreate {
+		m.failNextCreate = false
+		return db.Artwork{}, errors.New("simulated create failure")
+	}
 	now := pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}
 	a := db.Artwork{
 		ID:             arg.ID,
@@ -162,6 +202,7 @@ func (m *memRepo) CountPublicArtworks(_ context.Context) (int64, error) {
 }
 
 func (m *memRepo) ListAllArtworks(_ context.Context, vis string) ([]db.Artwork, error) {
+	defer m.lock()()
 	var out []db.Artwork
 	for _, a := range m.artworks {
 		if vis == "" || a.Visibility == vis {
@@ -172,6 +213,7 @@ func (m *memRepo) ListAllArtworks(_ context.Context, vis string) ([]db.Artwork, 
 }
 
 func (m *memRepo) CountArtworksByVisibility(_ context.Context) (db.CountArtworksByVisibilityRow, error) {
+	defer m.lock()()
 	var row db.CountArtworksByVisibilityRow
 	for _, a := range m.artworks {
 		row.TotalCount++
@@ -185,6 +227,10 @@ func (m *memRepo) CountArtworksByVisibility(_ context.Context) (db.CountArtworks
 }
 
 func (m *memRepo) UpdateArtwork(_ context.Context, arg db.UpdateArtworkParams) (db.Artwork, error) {
+	if m.failNextUpdate {
+		m.failNextUpdate = false
+		return db.Artwork{}, errors.New("simulated update failure")
+	}
 	a, ok := m.artworks[arg.ID]
 	if !ok {
 		return db.Artwork{}, errors.New("no rows in result set")
@@ -252,6 +298,7 @@ func (m *memRepo) GetMediaAssetByArtworkID(_ context.Context, artworkID uuid.UUI
 }
 
 func (m *memRepo) ListMediaAssetsByArtworkIDs(_ context.Context, ids []uuid.UUID) ([]db.MediaAsset, error) {
+	defer m.lock()()
 	set := make(map[uuid.UUID]struct{}, len(ids))
 	for _, id := range ids {
 		set[id] = struct{}{}
@@ -278,6 +325,7 @@ func (m *memRepo) UpdateMediaAssetVisibility(_ context.Context, arg db.UpdateMed
 }
 
 func (m *memRepo) InsertAuditLog(_ context.Context, arg db.InsertAuditLogParams) (db.AuditLog, error) {
+	defer m.lock()()
 	row := db.AuditLog{
 		ID:         int64(len(m.audits) + 1),
 		ActorID:    arg.ActorID,
@@ -294,10 +342,11 @@ func (m *memRepo) InsertAuditLog(_ context.Context, arg db.InsertAuditLogParams)
 }
 
 func (m *memRepo) ListAuditLogs(_ context.Context, arg db.ListAuditLogsParams) ([]db.ListAuditLogsRow, error) {
-	var out []db.ListAuditLogsRow
+	defer m.lock()()
+	var all []db.ListAuditLogsRow
 	for i := len(m.audits) - 1; i >= 0; i-- {
 		a := m.audits[i]
-		out = append(out, db.ListAuditLogsRow{
+		all = append(all, db.ListAuditLogsRow{
 			ID:            a.ID,
 			ActorID:       a.ActorID,
 			ActorUsername: "actor",
@@ -310,10 +359,13 @@ func (m *memRepo) ListAuditLogs(_ context.Context, arg db.ListAuditLogsParams) (
 			CreatedAt:     a.CreatedAt,
 		})
 	}
-	return out, nil
+	start := min(int(arg.Offset), len(all))
+	end := min(start+int(arg.Limit), len(all))
+	return all[start:end], nil
 }
 
 func (m *memRepo) CountAuditLogs(_ context.Context) (int64, error) {
+	defer m.lock()()
 	return int64(len(m.audits)), nil
 }
 
@@ -593,4 +645,191 @@ func TestAPI_LoginRateLimitReturns429WithRetryAfter(t *testing.T) {
 
 	// Ensure private directory stays clean on unused test root
 	_ = os.RemoveAll(st.cfg.MediaRoot)
+}
+
+func TestAPI_TrustedProxiesRejectsInvalidCIDR(t *testing.T) {
+	cfg := config.Config{TrustedProxies: []string{"127.0.0.1/invalid"}}
+	if _, err := NewRouterChecked(Deps{Config: cfg}); err == nil {
+		t.Fatal("expected NewRouterChecked to reject invalid TrustedProxies CIDR")
+	}
+}
+
+func TestAPI_DBTxFailureRollbackConcurrentPatchAuthLifecycleAndDelete(t *testing.T) {
+	st := newTestStack(t)
+	partnerCookie := loginCookie(t, st.router, "partner_user", "partner-pass-123")
+
+	// /readyz & /api/v1/auth/me
+	wReady := httptest.NewRecorder()
+	st.router.ServeHTTP(wReady, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if wReady.Code != http.StatusOK {
+		t.Fatalf("/readyz got %d, want 200", wReady.Code)
+	}
+	reqMe := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMe.AddCookie(partnerCookie)
+	wMe := httptest.NewRecorder()
+	st.router.ServeHTTP(wMe, reqMe)
+	if wMe.Code != http.StatusOK || !strings.Contains(wMe.Body.String(), "partner_user") {
+		t.Fatalf("/auth/me got %d body=%s", wMe.Code, wMe.Body.String())
+	}
+
+	// Simulate DB failure on POST -> disk files must be cleaned up
+	st.repo.failNextCreate = true
+	var bodyFail bytes.Buffer
+	mwFail := multipart.NewWriter(&bodyFail)
+	_ = mwFail.WriteField("title", "Rollback Create")
+	_ = mwFail.WriteField("visibility", "private")
+	fwFail, _ := mwFail.CreateFormFile("file", "a.png")
+	_, _ = fwFail.Write(samplePNG(t))
+	_ = mwFail.Close()
+	reqFail := httptest.NewRequest(http.MethodPost, "/api/v1/artworks", &bodyFail)
+	reqFail.Header.Set("Content-Type", mwFail.FormDataContentType())
+	reqFail.AddCookie(partnerCookie)
+	wFail := httptest.NewRecorder()
+	st.router.ServeHTTP(wFail, reqFail)
+	if wFail.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 on DB create failure, got %d", wFail.Code)
+	}
+	privAfterFail, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
+	if len(privAfterFail) != 0 {
+		t.Fatalf("expected zero orphan files after DB create rollback, found %v", privAfterFail)
+	}
+
+	// Valid private upload
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("title", "Atomic Piece")
+	_ = mw.WriteField("visibility", "private")
+	fw, _ := mw.CreateFormFile("file", "ok.png")
+	_, _ = fw.Write(samplePNG(t))
+	_ = mw.Close()
+	reqUp := httptest.NewRequest(http.MethodPost, "/api/v1/artworks", &body)
+	reqUp.Header.Set("Content-Type", mw.FormDataContentType())
+	reqUp.AddCookie(partnerCookie)
+	wUp := httptest.NewRecorder()
+	st.router.ServeHTTP(wUp, reqUp)
+	if wUp.Code != http.StatusCreated {
+		t.Fatalf("upload got %d body=%s", wUp.Code, wUp.Body.String())
+	}
+	var upResp struct {
+		Item struct {
+			ID string `json:"id"`
+		} `json:"item"`
+	}
+	_ = json.Unmarshal(wUp.Body.Bytes(), &upResp)
+
+	// Simulate DB failure on PATCH visibility change -> disk move must roll back to private/
+	st.repo.failNextUpdate = true
+	reqPatchFail := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+upResp.Item.ID, bytes.NewReader([]byte(`{"visibility":"public"}`)))
+	reqPatchFail.Header.Set("Content-Type", "application/json")
+	reqPatchFail.AddCookie(partnerCookie)
+	wPatchFail := httptest.NewRecorder()
+	st.router.ServeHTTP(wPatchFail, reqPatchFail)
+	if wPatchFail.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 on simulated update failure, got %d", wPatchFail.Code)
+	}
+	privRB, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
+	pubRB, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "public", "*.webp"))
+	if len(privRB) != 2 || len(pubRB) != 0 {
+		t.Fatalf("expected files rolled back to private/, priv=%d pub=%d", len(privRB), len(pubRB))
+	}
+
+	// Concurrent PATCH: one toggles visibility->public, one renames title & normalizes tags
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+upResp.Item.ID, bytes.NewReader([]byte(`{"visibility":"public"}`)))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(partnerCookie)
+		w := httptest.NewRecorder()
+		st.router.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Errorf("concurrent visibility toggle got %d body=%s", w.Code, w.Body.String())
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+upResp.Item.ID, bytes.NewReader([]byte(`{"title":"Renamed","tags":[" ui ","ui",""]}`)))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(partnerCookie)
+		w := httptest.NewRecorder()
+		st.router.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Errorf("concurrent rename got %d body=%s", w.Code, w.Body.String())
+		}
+	}()
+	wg.Wait()
+
+	// Verify DB visibility matches physical file placement and public counts
+	wList := httptest.NewRecorder()
+	reqList := httptest.NewRequest(http.MethodGet, "/api/v1/artworks", nil)
+	reqList.AddCookie(partnerCookie)
+	st.router.ServeHTTP(wList, reqList)
+	if wList.Code != http.StatusOK {
+		t.Fatalf("list artworks got %d", wList.Code)
+	}
+	var listResp struct {
+		Items  []artworkResponse `json:"items"`
+		Counts struct {
+			Public  int64 `json:"public"`
+			Private int64 `json:"private"`
+			Total   int64 `json:"total"`
+		} `json:"counts"`
+	}
+	_ = json.Unmarshal(wList.Body.Bytes(), &listResp)
+	if listResp.Counts.Public != 1 || listResp.Counts.Total != 1 || len(listResp.Items) != 1 {
+		t.Fatalf("unexpected artwork counts: %+v", listResp.Counts)
+	}
+	if len(listResp.Items[0].Tags) != 1 || listResp.Items[0].Tags[0] != "ui" {
+		t.Fatalf("expected normalized tags [ui], got %v", listResp.Items[0].Tags)
+	}
+	pubNow, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "public", "*.webp"))
+	if len(pubNow) != 2 {
+		t.Fatalf("expected 2 public files matching DB visibility=public, got %d", len(pubNow))
+	}
+
+	// DELETE removes DB row and physical files
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/v1/artworks/"+upResp.Item.ID, nil)
+	reqDel.AddCookie(partnerCookie)
+	wDel := httptest.NewRecorder()
+	st.router.ServeHTTP(wDel, reqDel)
+	if wDel.Code != http.StatusOK {
+		t.Fatalf("delete got %d", wDel.Code)
+	}
+	pubAfterDel, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "public", "*.webp"))
+	if len(pubAfterDel) != 0 {
+		t.Fatalf("expected zero public files after DELETE, found %v", pubAfterDel)
+	}
+
+	// Logout & LogoutAll invalidate session cookies
+	reqLogout := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	reqLogout.AddCookie(partnerCookie)
+	wLogout := httptest.NewRecorder()
+	st.router.ServeHTTP(wLogout, reqLogout)
+	if wLogout.Code != http.StatusOK {
+		t.Fatalf("logout got %d", wLogout.Code)
+	}
+	reqMeAfter := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMeAfter.AddCookie(partnerCookie)
+	wMeAfter := httptest.NewRecorder()
+	st.router.ServeHTTP(wMeAfter, reqMeAfter)
+	if wMeAfter.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after logout, got %d", wMeAfter.Code)
+	}
+
+	cookie2 := loginCookie(t, st.router, "partner_user", "partner-pass-123")
+	reqLogoutAll := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout-all", nil)
+	reqLogoutAll.AddCookie(cookie2)
+	wLogoutAll := httptest.NewRecorder()
+	st.router.ServeHTTP(wLogoutAll, reqLogoutAll)
+	if wLogoutAll.Code != http.StatusOK {
+		t.Fatalf("logout-all got %d", wLogoutAll.Code)
+	}
+	reqMeAfterAll := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMeAfterAll.AddCookie(cookie2)
+	wMeAfterAll := httptest.NewRecorder()
+	st.router.ServeHTTP(wMeAfterAll, reqMeAfterAll)
+	if wMeAfterAll.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after logout-all, got %d", wMeAfterAll.Code)
+	}
 }
