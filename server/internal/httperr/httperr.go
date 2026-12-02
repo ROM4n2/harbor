@@ -190,7 +190,7 @@ func normalizeError(err error) *AppError {
 
 func logError(logger *slog.Logger, c *gin.Context, reqID string, appErr *AppError, rawErr error) {
 	if logger == nil {
-		return
+		logger = slog.Default()
 	}
 	cause := ""
 	if appErr.Err != nil {

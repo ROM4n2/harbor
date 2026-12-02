@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"harbor/server/migrations"
 
@@ -110,7 +111,9 @@ func applyOne(ctx context.Context, db txPool, mig Migration) error {
 		return fmt.Errorf("begin migration %06d: %w", mig.Version, err)
 	}
 	defer func() {
-		_ = tx.Rollback(context.WithoutCancel(ctx))
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
 	}()
 
 	var exists bool
