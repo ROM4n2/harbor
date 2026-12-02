@@ -134,6 +134,7 @@ ss -tulnp | grep ':443\b'
 - 2026-12-02：建立本文档；记录 DNS 生效、443/80 现状、SSH 入口不在 22；列出原手册 P0/P1 勘误与服务器侧清单。未执行任何服务器或仓库变更。
 - 2026-12-02：据 VPS 回执更新 §1（443=sing-box、80 空闲、无 IPv6、无 Docker）、新增 §3.0 Docker 安装、§3.4 改为 sing-box 迁移。
 - 2026-12-02：完成上线：sing-box 迁 `127.0.0.1:8443`，harbor-web 接管 80/443，本机穿透验收全绿；补记 `hostnames;`、IDN 手动 DNS、`.dockerignore` 位置三条勘误（§6）。
+- 2026-12-02：证书续期改全自动：新增 `dns_myali` 钩子（`deploy/acme/`）解决阿里云 IDN(Unicode) zone 的 `dns_ali` 失败；selftest 通过、`Le_Webroot=dns_myali`、acme cron 就位，续期后自动 reload nginx。
 
 ## 6. 上线执行结果与新增勘误（2026-12-02）
 
@@ -163,7 +164,7 @@ ss -tulnp | grep ':443\b'
 
 ### 6.3 运维备忘
 
-- 证书为**手动 DNS** 模式签发，**不自动续期**；有效期至 2027-03-02，须在到期前手动重签（或后续补 Unicode-zone 自动化钩子）。
+- 证书续期已改为**全自动**：`dns_myali` 钩子（`deploy/acme/`，用 Unicode zone 名调 alidns RPC，绕开 `dns_ali` 的 IDN punycode bug）已安装，`Le_Webroot=dns_myali`，acme.sh 每日 cron（`4,10,16,22` 点）自动续期，续期后 `docker exec harbor-web nginx -s reload`。凭据存 `/root/.acme.sh/myali.env`（600，root）。当前证书有效期至 2027-03-02，ARI 续期窗口 2027-02-01。
 - 签发时添加的 `_acme-challenge` TXT 记录可删除。
 - 生产部署顺序：改 sing-box 配置并 `sing-box check` →（低峰）`systemctl restart sing-box` 释放 443 → `docker compose up -d` 由 nginx 接管 80/443 → `nginx -t` + 验收；回滚见 §3.7。
 - 已知量均已确认：`HARBOR_PROXY_SNI=www.bing.com`、sing-box 1.14.5（anytls 支持）、`ufw` 未启用（云安全组放行）。
