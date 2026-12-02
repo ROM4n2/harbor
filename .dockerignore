@@ -1,0 +1,6 @@
+# Build context is the repository root (see deploy/compose/docker-compose.yml `context: ../..`).
+# Keep the Linux image build hermetic: never copy host-platform node_modules or a stale dist in.
+**/node_modules
+**/dist
+.git
+.dfs

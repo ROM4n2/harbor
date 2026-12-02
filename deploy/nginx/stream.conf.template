@@ -7,9 +7,8 @@ map $ssl_preread_server_name $harbor_sni_upstream {
 
 server {
     listen 443;
-    listen [::]:443;
     ssl_preread on;
     proxy_connect_timeout 5s;
-    proxy_timeout 300s;
+    proxy_timeout 1h;
     proxy_pass $harbor_sni_upstream;
 }
