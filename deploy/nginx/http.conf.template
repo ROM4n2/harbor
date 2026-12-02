@@ -1,4 +1,13 @@
 server {
+    listen 127.0.0.1:8081;
+    access_log off;
+    location = /healthz {
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+}
+
+server {
     listen 80;
     server_name ${HARBOR_DOMAIN} *.${HARBOR_DOMAIN};
 
