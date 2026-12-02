@@ -4,7 +4,7 @@ Harbor（个人站点）Monorepo 仓库规则。`CLAUDE.md` 通过 `@AGENTS.md` 
 
 ## 仓库定位与红线
 
-- Monorepo 结构：`docs/`（文档与 ADR）、`web/`（前端 MPA）、`deploy/`（Nginx / Compose / k8s 模板）、`scripts/`（门禁与校验脚本）、`server/`（M2 Go 后端）。
+- Monorepo 结构：`docs/`（文档与 ADR）、`web/`（前端 MPA：`index`/`art`/`space`）、`server/`（Go + Gin + `pgx/v5` + `sqlc` + Redis）、`deploy/`（Nginx / Compose / k8s 模板）、`scripts/`（门禁、边缘校验与备份脚本）。
 - **严禁入库**：任何密码、私钥、TLS 证书、Clash 订阅文件、服务器凭据或真实生产 `.env`（仅允许 `.env.example` 占位模板）。
 - 服务器、DNS、证书、数据库等执行操作由仓库主人本人完成；本仓不包含远程部署自动化。
 
@@ -19,6 +19,8 @@ Harbor（个人站点）Monorepo 仓库规则。`CLAUDE.md` 通过 `@AGENTS.md` 
 ```bash
 python3 scripts/check_repo_hygiene.py --all
 python3 scripts/check_repo_structure.py --all
+python3 scripts/verify_m1_edge.py && python3 scripts/verify_m2_stack.py
+go -C server test -race ./... && go -C server vet ./...
 npm --prefix web run typecheck && npm --prefix web test && npm --prefix web run build
 ```
 
@@ -28,5 +30,5 @@ npm --prefix web run typecheck && npm --prefix web test && npm --prefix web run 
 
 - 严禁在 `master`/`main` 直接提交业务实现；使用独立分支并通过 PR 合并。
 - 提交信息用 `docs:` / `chore:` / `feat:` / `fix:` 前缀，写清改了什么、为什么。
-- 提交前保持工作区干净；不提交生成物（`web/dist/`、`node_modules/`、大图、缓存）。
+- 提交前保持工作区干净；不提交生成物（`web/dist/`、`node_modules/`、`server/*.exe`、大图、缓存）。
 - 推送前先 `git log --oneline -3` 确认没有被覆盖的提交。
