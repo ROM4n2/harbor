@@ -1,0 +1,29 @@
+# Project Guidelines
+
+Harbor（个人站点）仓库的稳定规则。`CLAUDE.md` 通过 `@AGENTS.md` 引用本文件。
+
+## 仓库定位
+
+- 只放文档、素材、门禁脚本；**不放任何密码、私钥、Clash 订阅文件、服务器凭据**。
+- 服务器、DNS、证书、数据库等执行操作由仓库主人本人完成；本仓不包含部署自动化。
+
+## 文档规则
+
+- 新文档放 `docs/`，文件名带日期（`*-YYYY-MM-DD.md`），一文档一主题。
+- 每次服务器变更（改端口、改解析、装服务）在 `docs/` 追加记录：时间、命令、回执、回滚方式。
+- 决策写进 `README.md` 决策表，不在多个文档里重复表述。
+
+## Verification
+
+```bash
+python3 scripts/check_repo_hygiene.py --all
+python3 scripts/check_repo_structure.py --all
+```
+
+两项门禁全绿再提交；阈值以脚本默认值为准，不擅自放宽。Shell 脚本与 Git 钩子保持 LF 行尾。
+
+## Git 约定
+
+- 提交信息用 `docs:` / `chore:` / `feat:` 前缀，写清改了什么、为什么。
+- 提交前保持工作区干净；不提交生成物（大图、缓存）。
+- 推送前先 `git log --oneline -3` 确认没有被覆盖的提交。

@@ -1,0 +1,10 @@
+# Sensitive credentials & local secrets
+config.local.yaml
+.env
+.env.*
+*.env
+*.secret
+*.pem
+*.key
+*.local.json
+credentials.json
