@@ -2,31 +2,32 @@
 
 个人多用途站点平台（Monorepo）。域名：`xn--my-qc1d4t.world`（输入习惯写作 `my小宇.world`）。
 
-状态：**M1 实施阶段**——静态求职门面、伴侣公开作品集首版、Nginx 443 SNI 分流与 Docker Compose 生产模板。
+状态：**M2 已实现**——静态求职门面（主域）、公开设计作品集（`art.` 动态接入 + 静态回退）、伴侣共创工作台（`space.` 白名单登录、三步 WebP 上传与公开/私密分区）、Go + PostgreSQL + Redis 后端与 Nginx `X-Accel-Redirect` 全栈编排。
 
 - 需求陈述与交接：[`docs/2026-12-02-harbor-requirements.md`](docs/2026-12-02-harbor-requirements.md)
 - 系统设计规格书：[`docs/specs/2026-12-02-harbor-design.md`](docs/specs/2026-12-02-harbor-design.md)
 - 架构决策记录：[`docs/adr/0001-harbor-architecture.md`](docs/adr/0001-harbor-architecture.md)
+- M2 部署与验收手册：[`docs/2026-12-02-m2-deployment-runbook.md`](docs/2026-12-02-m2-deployment-runbook.md)
 - 仓库规则：[`AGENTS.md`](AGENTS.md)
 
 ## 决策表（ADR-0001）
 
 | 维度 | 选定方案 | 演进与边界 |
 |---|---|---|
-| 入口与 443 共存 | 多子域隔离（主域 / `art.` / `space.`）+ Nginx `stream` 443 SNI 分流 | 与现有 `anytls` 共享 443；M1 交付主域与 `art.` |
-| 前端技术栈 | React + TypeScript + Vite + Tailwind CSS（MPA 多入口） | M1 纯静态直出；M2 扩展 `space.html` |
-| 后端技术栈 | Go + Gin + `pgx/v5` + `sqlc` + `go-redis` + PostgreSQL + Redis | M2 引入；白名单单用户与防爆破限流 |
-| 编排与云原生 | VPS1 生产使用 Docker Compose；本地 `kind` + VPS2 演练 k8s | M1 落地 Compose；M3 落地 `deploy/k8s/` |
-| 媒体与仓库形态 | 本地持久化卷 + 自动 WebP + `X-Accel-Redirect`；单仓 Monorepo | M2 落地上传管线与异地备份；M4 同底座游戏 |
+| 入口与 443 共存 | 多子域隔离（主域 / `art.` / `space.`）+ Nginx `stream` 443 SNI 分流 | 与现有代理共享 443；`art.` 消费 `/api/v1/public/`，`space.` 反代 `/api/` 与 `internal;` 私密媒体 |
+| 前端技术栈 | React + TypeScript + Vite + Tailwind CSS（MPA 多入口） | 构建产出 `index.html`、`art.html`、`space.html` 纯静态资源 |
+| 后端技术栈 | Go + Gin + `pgx/v5` + `sqlc` + `go-redis` + PostgreSQL + Redis | 白名单 `argon2id` 登录、Redis 滑动窗口防爆破限流、单端/全端会话吊销 |
+| 编排与云原生 | VPS1 生产使用 Docker Compose；本地 `kind` + VPS2 演练 k8s | `harbor-web` (`host`) + `harbor-api` (`127.0.0.1` 回环) + 内网 `postgres`/`redis` |
+| 媒体与仓库形态 | 本地持久化卷 + 零 CGO WebP 转码/缩略图 + `X-Accel-Redirect` + 定时备份 | 预留 `MediaStore` 抽象迁 R2/OSS；M4 同底座扩展旅行青蛙游戏 |
 
 ## 目录
 
 ```text
-docs/     需求、设计规格书 (specs/)、架构决策 (adr/) 与运维记录
+docs/     需求、设计规格书 (specs/)、架构决策 (adr/) 与部署运维手册
 web/      React + TS + Vite + Tailwind 前端（MPA 多子域入口）
-deploy/   Nginx stream/http 模板、Docker Compose 编排与 .env.example
-scripts/  仓库门禁脚本（hygiene / structure）与边缘校验脚本
-server/   Go + Gin + sqlc + pgx 后端（M2 引入）
+server/   Go + Gin + sqlc + pgx + go-redis 后端与 SQL 迁移
+deploy/   Nginx stream/http 模板、Dockerfile.web/api、Docker Compose 与 .env.example
+scripts/  仓库门禁脚本（hygiene / structure）、边缘/全栈校验与备份恢复脚本
 ```
 
 ## 协作边界

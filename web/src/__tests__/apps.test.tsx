@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { artworks, filterPublicArtworks } from '../data/artworks';
 import { profile } from '../data/profile';
 import { projects } from '../data/projects';
@@ -8,6 +8,7 @@ import { PortfolioApp } from '../pages/PortfolioApp';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 describe('PortfolioApp (Main Job-Search Facade)', () => {
@@ -38,7 +39,8 @@ describe('PortfolioApp (Main Job-Search Facade)', () => {
 });
 
 describe('ArtApp (Public Partner Design Portfolio)', () => {
-  it('renders public artworks only, filters by category, and opens artwork lightbox', () => {
+  it('renders public artworks only, filters by category, and opens artwork lightbox on static fallback', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     render(<ArtApp />);
 
     const publicItems = filterPublicArtworks(artworks);
@@ -65,5 +67,38 @@ describe('ArtApp (Public Partner Design Portfolio)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /关闭|Close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('loads dynamic public artworks from /api/v1/public/artworks when available', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'dyn-1',
+                title: '动态上线的视觉作品',
+                description: '来自 PostgreSQL 后端实时公开列表',
+                category: '动态插画',
+                year: 2026,
+                visibility: 'public',
+                tags: ['WebP'],
+                cover_url: '/media/public/dyn-1.webp',
+                thumb_url: '/media/public/dyn-1_thumb.webp',
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+
+    render(<ArtApp />);
+
+    await waitFor(() => {
+      expect(screen.getByText('动态上线的视觉作品')).toBeTruthy();
+    });
   });
 });
