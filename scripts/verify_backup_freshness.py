@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -91,8 +92,8 @@ def check_freshness(
     require_offsite: bool = False,
     now_utc: datetime | None = None,
 ) -> tuple[int, str]:
-    if max_age_hours <= 0:
-        return 2, f"[ERROR] max_age_hours must be > 0, got {max_age_hours}"
+    if not math.isfinite(max_age_hours) or max_age_hours <= 0:
+        return 2, f"[ERROR] max_age_hours must be finite and > 0, got {max_age_hours}"
     if not status_file.is_file():
         return 1, f"[FAIL] Backup status file not found: {status_file}"
 
@@ -137,6 +138,8 @@ def run_self_test() -> int:
             ("require_offsite_false", {"last_verified_backup_utc": (now - timedelta(hours=1)).isoformat(), "snapshot_dir": str(snap), "offsite_synced": False, "sha256_verified": True}, True, True, 26.0, 1),
             ("malformed_json", "{not-json", True, False, 26.0, 1),
             ("invalid_max_age_config", {"last_verified_backup_utc": now.isoformat(), "snapshot_dir": str(snap), "offsite_synced": True, "sha256_verified": True}, True, False, 0.0, 2),
+            ("nan_max_age_config", {"last_verified_backup_utc": now.isoformat(), "snapshot_dir": str(snap), "offsite_synced": True, "sha256_verified": True}, True, False, float("nan"), 2),
+            ("inf_max_age_config", {"last_verified_backup_utc": now.isoformat(), "snapshot_dir": str(snap), "offsite_synced": True, "sha256_verified": True}, True, False, float("inf"), 2),
         ]
 
         for name, payload, with_sums, req_offsite, max_age, expected_rc in cases:
@@ -159,7 +162,7 @@ def run_self_test() -> int:
             print(f"[FAIL] self-test case 'missing_file' expected exit 1, got {missing_rc}", file=sys.stderr)
             return 1
 
-    print("[PASS] verify_backup_freshness.py self-test passed (8 cases).")
+    print(f"[PASS] verify_backup_freshness.py self-test passed ({len(cases) + 1} cases).")
     return 0
 
 

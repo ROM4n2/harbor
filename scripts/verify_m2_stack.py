@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -240,13 +242,58 @@ def _check_ci_workflow(text: str, errors: list[str]) -> None:
             errors.append(f"[CI] Remote SSH deploy token '{token.strip()}' is forbidden in ci.yml")
 
 
+def _run_backup_rclone_probe(errors: list[str]) -> None:
+    bash_bin = shutil.which("bash")
+    if not bash_bin:
+        return
+    probe_ok = subprocess.run(
+        [bash_bin, "-c", "echo ok"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if probe_ok.returncode != 0 or probe_ok.stdout.strip() != "ok":
+        return
+
+    script = """set -u
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf 'HARBOR_POSTGRES_DB=harbor\\nHARBOR_POSTGRES_USER=harbor\\n' > "$tmp/env_only"
+PATH=/usr/bin:/bin HARBOR_ENV_FILE="$tmp/env_only" HARBOR_BACKUP_ROOT="$tmp" HARBOR_RCLONE_REMOTE="remote:harbor" bash scripts/backup_harbor.sh >/dev/null 2>&1
+rc_env=$?
+printf 'HARBOR_POSTGRES_DB=harbor\\nHARBOR_POSTGRES_USER=harbor\\nHARBOR_RCLONE_REMOTE=remote:harbor\\n' > "$tmp/env_file"
+PATH=/usr/bin:/bin HARBOR_ENV_FILE="$tmp/env_file" HARBOR_BACKUP_ROOT="$tmp" bash scripts/backup_harbor.sh >/dev/null 2>&1
+rc_file=$?
+echo "RC_ENV=$rc_env RC_FILE=$rc_file"
+"""
+    proc = subprocess.run(
+        [bash_bin, "-s"],
+        cwd=ROOT,
+        input=script.encode("utf-8"),
+        capture_output=True,
+        check=False,
+    )
+    stdout = proc.stdout.decode("utf-8", errors="replace")
+    if "RC_ENV=2 RC_FILE=2" not in stdout:
+        errors.append(
+            f"[BACKUP] backup_harbor.sh behavioral rclone guard failed (expected RC_ENV=2 RC_FILE=2, got {stdout.strip()!r})"
+        )
+
+
 def _check_backup_hardening(backup_text: str, errors: list[str]) -> None:
     if not backup_text:
         return
     if '[[ -n "${RCLONE_REMOTE}" ]] && command -v rclone' in backup_text:
         errors.append("[BACKUP] backup_harbor.sh must not silently skip missing rclone when RCLONE_REMOTE is set")
+    source_idx = backup_text.find('source "${ENV_FILE}"')
+    rclone_bind_idx = backup_text.find("\nRCLONE_REMOTE=")
+    rclone_guard_idx = backup_text.find("command -v rclone")
+    if source_idx < 0 or rclone_bind_idx < 0 or rclone_guard_idx < 0:
+        errors.append("[BACKUP] backup_harbor.sh missing ENV_FILE source or rclone guard")
+    elif not (source_idx < rclone_bind_idx < rclone_guard_idx):
+        errors.append("[BACKUP] backup_harbor.sh must source ENV_FILE before binding RCLONE_REMOTE and guarding rclone")
+
     required_tokens = (
-        "command -v rclone",
         "latest-status.json",
         "last_verified_backup_utc",
         "snapshot_dir",
@@ -257,24 +304,28 @@ def _check_backup_hardening(backup_text: str, errors: list[str]) -> None:
     for token in required_tokens:
         if token not in backup_text:
             errors.append(f"[BACKUP] backup_harbor.sh missing hardened contract token: {token}")
-    if "exit 2" not in backup_text and "exit 1" not in backup_text:
-        errors.append("[BACKUP] backup_harbor.sh must exit non-zero on missing rclone config error")
+    _run_backup_rclone_probe(errors)
 
 
 def _check_systemd_and_runbook(contents: dict[str, str], errors: list[str]) -> None:
     for unit_name in ("harbor-backup", "harbor-restore-drill"):
         svc = contents.get(f"deploy/systemd/{unit_name}.service", "")
         tmr = contents.get(f"deploy/systemd/{unit_name}.timer", "")
-        if svc and "ExecStart=" not in svc:
-            errors.append(f"[SYSTEMD] {unit_name}.service missing ExecStart=")
+        if svc:
+            exec_lines = [ln for ln in svc.splitlines() if ln.startswith("ExecStart=")]
+            if not exec_lines:
+                errors.append(f"[SYSTEMD] {unit_name}.service missing ExecStart=")
+            for ln in exec_lines:
+                if "$" in ln or "%" in ln:
+                    errors.append(f"[SYSTEMD] {unit_name}.service ExecStart must avoid unescaped $ or % expansion: {ln}")
         if tmr and ("OnCalendar=" not in tmr or "Persistent=true" not in tmr):
             errors.append(f"[SYSTEMD] {unit_name}.timer must declare OnCalendar= and Persistent=true")
     backup_svc = contents.get("deploy/systemd/harbor-backup.service", "")
     if backup_svc and ("backup_harbor.sh" not in backup_svc or "verify_backup_freshness.py" not in backup_svc):
         errors.append("[SYSTEMD] harbor-backup.service must invoke backup_harbor.sh and verify_backup_freshness.py")
     drill_svc = contents.get("deploy/systemd/harbor-restore-drill.service", "")
-    if drill_svc and "restore_harbor.sh" not in drill_svc:
-        errors.append("[SYSTEMD] harbor-restore-drill.service must invoke restore_harbor.sh")
+    if drill_svc and ("restore_harbor.sh" not in drill_svc or "latest-status.json" not in drill_svc):
+        errors.append("[SYSTEMD] harbor-restore-drill.service must invoke restore_harbor.sh using latest-status.json")
     runbook = contents.get("docs/2026-12-03-m2-5-ops-runbook.md", "")
     if runbook:
         for topic in ("systemd", "restore_harbor.sh", "fail2ban", "unattended-upgrades", "DIRECT", "latest-status.json"):

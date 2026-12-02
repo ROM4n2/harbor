@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-COMPOSE_FILE="${HARBOR_COMPOSE_FILE:-deploy/compose/docker-compose.yml}"
 ENV_FILE="${HARBOR_ENV_FILE:-deploy/compose/.env}"
-BACKUP_ROOT="${HARBOR_BACKUP_ROOT:-/var/backups/harbor}"
-RETAIN_DAYS="${HARBOR_BACKUP_RETAIN_DAYS:-14}"
-MEDIA_VOLUME="${HARBOR_MEDIA_VOLUME:-compose_harbor-media}"
-RCLONE_REMOTE="${HARBOR_RCLONE_REMOTE:-}"
 BACKUP_WEBHOOK_URL="${HARBOR_BACKUP_WEBHOOK_URL:-}"
+DEST_DIR=""
 
 BACKUP_SUCCEEDED=false
 on_exit() {
   local rc=$?
   if [[ "${BACKUP_SUCCEEDED}" == "true" && "${rc}" -eq 0 ]]; then
     return 0
+  fi
+  if [[ -n "${DEST_DIR}" && -d "${DEST_DIR}" ]]; then
+    rm -rf "${DEST_DIR}"
   fi
   echo "[FAIL] Backup failed (exit ${rc})" >&2
   if [[ -n "${BACKUP_WEBHOOK_URL}" ]] && command -v curl >/dev/null 2>&1; then
@@ -29,15 +28,29 @@ if [[ ! -f "${ENV_FILE}" ]]; then
   exit 2
 fi
 
-if [[ -n "${RCLONE_REMOTE}" ]] && ! command -v rclone >/dev/null 2>&1; then
-  echo "[FAIL] HARBOR_RCLONE_REMOTE is set (${RCLONE_REMOTE}) but rclone binary is not installed" >&2
-  exit 2
-fi
+_ORIG_COMPOSE_FILE="${HARBOR_COMPOSE_FILE-}"
+_ORIG_BACKUP_ROOT="${HARBOR_BACKUP_ROOT-}"
+_ORIG_RETAIN_DAYS="${HARBOR_BACKUP_RETAIN_DAYS-}"
+_ORIG_MEDIA_VOLUME="${HARBOR_MEDIA_VOLUME-}"
+_ORIG_RCLONE_REMOTE="${HARBOR_RCLONE_REMOTE-}"
+_ORIG_WEBHOOK_URL="${HARBOR_BACKUP_WEBHOOK_URL-}"
 
 set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
 set +a
+
+COMPOSE_FILE="${_ORIG_COMPOSE_FILE:-${HARBOR_COMPOSE_FILE:-deploy/compose/docker-compose.yml}}"
+BACKUP_ROOT="${_ORIG_BACKUP_ROOT:-${HARBOR_BACKUP_ROOT:-/var/backups/harbor}}"
+RETAIN_DAYS="${_ORIG_RETAIN_DAYS:-${HARBOR_BACKUP_RETAIN_DAYS:-14}}"
+MEDIA_VOLUME="${_ORIG_MEDIA_VOLUME:-${HARBOR_MEDIA_VOLUME:-compose_harbor-media}}"
+RCLONE_REMOTE="${_ORIG_RCLONE_REMOTE:-${HARBOR_RCLONE_REMOTE:-}}"
+BACKUP_WEBHOOK_URL="${_ORIG_WEBHOOK_URL:-${HARBOR_BACKUP_WEBHOOK_URL:-}}"
+
+if [[ -n "${RCLONE_REMOTE}" ]] && ! command -v rclone >/dev/null 2>&1; then
+  echo "[FAIL] HARBOR_RCLONE_REMOTE is set (${RCLONE_REMOTE}) but rclone binary is not installed" >&2
+  exit 2
+fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST_DIR="${BACKUP_ROOT}/${STAMP}"
