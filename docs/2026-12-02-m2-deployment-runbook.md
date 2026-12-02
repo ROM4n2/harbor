@@ -27,7 +27,7 @@ git checkout master && git pull --ff-only origin master
 
 ```bash
 openssl rand -hex 32   # 填入 HARBOR_SESSION_SECRET
-openssl rand -base64 24 # 分别填入 HARBOR_POSTGRES_PASSWORD 与 HARBOR_REDIS_PASSWORD
+openssl rand -hex 24   # 分别填入 HARBOR_POSTGRES_PASSWORD 与 HARBOR_REDIS_PASSWORD（hex 避免 URL 转义问题）
 # 同步更新 HARBOR_DATABASE_URL 中的密码段，并设置：
 # HARBOR_API_PORT=18080
 # HARBOR_WEB_IMAGE=harbor-web:m2
@@ -88,7 +88,9 @@ setsid bash /root/harbor-m2-up.sh >/root/harbor-m2-up.log 2>&1 < /dev/null &
 ## 5. 1 分钟回滚至 M1
 
 ```bash
+# 若当前以 feat/m2-backend-co-creation 试运行：
 git checkout master
+# 若 M2 已合入 master，则检出 M1 基线提交：git checkout <M1_COMMIT_SHA>
 docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env up -d --build harbor-web
 # 如需彻底停用 M2 后端：
 docker compose -f deploy/compose/docker-compose.yml --env-file deploy/compose/.env stop harbor-api harbor-postgres harbor-redis
