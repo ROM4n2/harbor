@@ -108,6 +108,9 @@ func RecordAudit(ctx context.Context, q db.Querier, entry AuditEntry) error {
 		detailBytes = encoded
 	}
 
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditWriteTimeout)
 	defer cancel()
 

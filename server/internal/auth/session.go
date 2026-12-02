@@ -78,12 +78,21 @@ func (s *SessionStore) Create(ctx context.Context, user db.User) (Session, error
 	}
 
 	now := s.now().UTC()
+	issuedNano := now.UnixNano()
+	if revokedRaw, err := s.rdb.Get(ctx, userRevokedBeforeKey(user.ID)).Result(); err == nil {
+		if revokedBefore, convErr := strconv.ParseInt(revokedRaw, 10, 64); convErr == nil && issuedNano <= revokedBefore {
+			issuedNano = revokedBefore + 1
+		}
+	} else if !errors.Is(err, redis.Nil) {
+		return Session{}, fmt.Errorf("read revocation epoch: %w", err)
+	}
+
 	sess := Session{
 		ID:           id,
 		UserID:       user.ID,
 		Username:     user.Username,
 		Role:         user.Role,
-		IssuedAtNano: now.UnixNano(),
+		IssuedAtNano: issuedNano,
 		ExpiresAt:    now.Add(s.cfg.TTL),
 	}
 	payload, err := json.Marshal(sess)
@@ -129,7 +138,10 @@ func (s *SessionStore) Get(ctx context.Context, sessionID string) (Session, erro
 	}
 	if err == nil {
 		revokedBefore, convErr := strconv.ParseInt(revokedRaw, 10, 64)
-		if convErr == nil && sess.IssuedAtNano <= revokedBefore {
+		if convErr != nil {
+			return Session{}, fmt.Errorf("parse revocation epoch: %w", convErr)
+		}
+		if sess.IssuedAtNano <= revokedBefore {
 			return Session{}, ErrSessionNotFound
 		}
 	}
