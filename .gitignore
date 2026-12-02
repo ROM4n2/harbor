@@ -2,9 +2,17 @@
 config.local.yaml
 .env
 .env.*
+!.env.example
 *.env
 *.secret
 *.pem
 *.key
 *.local.json
 credentials.json
+
+# Local workflow state & build artifacts
+.dfs/
+node_modules/
+web/dist/
+.pytest_cache/
+__pycache__/
