@@ -165,7 +165,7 @@ export function ArtworkEditorCard({
             type="button"
             disabled={busy}
             aria-label={`${toggleActionLabel} ${artwork.title}`}
-            onClick={() => onUpdate(artwork.id, { visibility: nextVisibility })}
+            onClick={() => void onUpdate(artwork.id, { visibility: nextVisibility }).catch(() => {})}
             className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-500 disabled:opacity-50"
           >
             {toggleActionLabel}
