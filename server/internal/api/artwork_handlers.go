@@ -411,15 +411,17 @@ func deleteArtworkHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		asset, err := deps.Querier.GetMediaAssetByArtworkID(ctx, id)
-		hasAsset := err == nil
-		if err != nil && !isNoRows(err) {
-			httperr.WriteError(c, deps.Logger, classifyDBError(err))
-			return
-		}
-
-		txErr := deps.TxRunner.WithTx(ctx, func(q db.Querier) error {
-			_, err := q.DeleteArtwork(ctx, id)
+		var asset db.MediaAsset
+		var hasAsset bool
+		txErr := deps.TxRunner.WithArtworkTx(ctx, id, func(q db.Querier) error {
+			var err error
+			asset, err = q.GetMediaAssetByArtworkID(ctx, id)
+			if err == nil {
+				hasAsset = true
+			} else if !isNoRows(err) {
+				return err
+			}
+			_, err = q.DeleteArtwork(ctx, id)
 			return err
 		})
 		if txErr != nil {
