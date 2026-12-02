@@ -24,7 +24,7 @@
 | P0 | 环境 | 未假定 Docker 缺失（当前 `docker` 命令不存在） | 先装 Docker Engine + `docker-compose-plugin`（§3.0） |
 | P0 | 模板 | 无全局 IPv6 却监听 `[::]:80` / `[::]:443` | 删除两处 `[::]` 监听 |
 | P0 | §2 迁移 | "anytls" 实为 `sing-box`；改的是 `/etc/sing-box/*.json` 的 inbound `listen`/`listen_port`，改后 `sing-box check` 再 `systemctl restart sing-box` | 见 §3.5 |
-| P0 | 构建 | 缺 `.dockerignore`：构建上下文为仓库根，`COPY web/ ./` 会带入本机 `web/node_modules`（仅 win32 esbuild，约 155 MB）与 `web/dist`，覆盖 `npm ci` 的 Linux 依赖 | 新增 `deploy/compose/.dockerignore` 排除 `web/node_modules`、`web/dist`、`.git`、`.dfs` |
+| P0 | 构建 | 缺 `.dockerignore`：构建上下文为仓库根，`COPY web/ ./` 会带入本机 `web/node_modules`（仅 win32 esbuild，约 155 MB）与 `web/dist`，覆盖 `npm ci` 的 Linux 依赖 | 在**仓库根**新增 `.dockerignore`（构建上下文即仓库根 `context: ../..`）排除 `web/node_modules`、`web/dist`、`.git`、`.dfs` |
 | P0 | §1.2 证书 | `/etc/letsencrypt/live/<domain>/` 内为**符号链接**，单目录 bind-mount 断链，nginx 启动失败 | `acme.sh --install-cert` 落**真实文件**到 `/opt/harbor/certs`，`.env` 设 `HARBOR_SSL_CERT_DIR=/opt/harbor/certs` |
 | P1 | §3 顺序 | "先停 443、再 up --build"：2C4G 上 npm ci+vite build 数分钟，代理全断 | 先 `docker compose build`（sing-box 仍占 443），再切端口 + `up -d`，窗口压到秒级 |
 | P1 | `stream.conf.template` | `proxy_timeout 300s` 掐断长连接隧道 | 改 `proxy_timeout 1h;` |
@@ -133,3 +133,37 @@ ss -tulnp | grep ':443\b'
 
 - 2026-12-02：建立本文档；记录 DNS 生效、443/80 现状、SSH 入口不在 22；列出原手册 P0/P1 勘误与服务器侧清单。未执行任何服务器或仓库变更。
 - 2026-12-02：据 VPS 回执更新 §1（443=sing-box、80 空闲、无 IPv6、无 Docker）、新增 §3.0 Docker 安装、§3.4 改为 sing-box 迁移。
+- 2026-12-02：完成上线：sing-box 迁 `127.0.0.1:8443`，harbor-web 接管 80/443，本机穿透验收全绿；补记 `hostnames;`、IDN 手动 DNS、`.dockerignore` 位置三条勘误（§6）。
+
+## 6. 上线执行结果与新增勘误（2026-12-02）
+
+执行结论：M1 已在 VPS1 上线，通过**本机穿透 stream 层**验收（外部终验由主人执行）。
+
+### 6.1 实测最终状态（VPS 回执）
+
+| 端口 | 监听 | 归属 |
+|---|---|---|
+| 80 | `0.0.0.0:80` | nginx（harbor-web，host 网络） |
+| 443 | `0.0.0.0:443` | nginx stream（`ssl_preread`） |
+| 8444 | `127.0.0.1:8444` | nginx http vhost（apex/art/space，TLS 终止） |
+| 8443 | `127.0.0.1:8443` | sing-box（anytls，原 443） |
+
+验收结果：主域 `HTTP/2 200`；art `HTTP/2 200`；`_private_media` `404`；space 根 `503`；80→https `301`；
+站点证书 `issuer=Let's Encrypt (YE1)`，SAN 含 `xn--my-qc1d4t.world` 与 `*.xn--my-qc1d4t.world`，有效期至 2027-03-02；
+`openssl s_client -servername www.bing.com` 回落 sing-box 自签 `CN=www.bing.com` → 443 SNI 分流成立。
+
+### 6.2 执行中新增勘误（已在仓库修正）
+
+| 级别 | 位置 | 问题 | 处置（已提交） |
+|---|---|---|---|
+| P0 | `stream.conf.template` | `map` 的 `*.域名` 通配**必须带 `hostnames;`**，否则按字面量处理、永不匹配 → art/space 落到 `default`（sing-box），TLS 拿到 bing 自签、校验失败（`curl` 显示 000） | `map` 内加 `hostnames;`（commit a25076b） |
+| P1 | 证书签发 | 阿里云 IDN 域名在云解析登记为 Unicode `my小宇.world`，acme.sh `dns_ali` 用 punycode 查 `DescribeDomainRecords` 报 `InvalidDomainName.Format`（RAM 已 `AliyunDNSFullAccess` 亦然） | 改 **acme.sh 手动 DNS 模式**（`--dns` 手动加 TXT + `--renew`），不依赖 API |
+| P2 | 证书签发 | `acme.sh --install-cert` 在 `--issue` 失败后仍会执行，写出 0 字节 `fullchain.pem` | 失败后先 `rm -f /opt/harbor/certs/*.pem` 再重来 |
+| P2 | `.dockerignore` 位置 | 构建上下文为仓库根（`context: ../..`），`.dockerignore` 必须在**仓库根**而非 `deploy/compose/` | 已置于仓库根 `.dockerignore` |
+
+### 6.3 运维备忘
+
+- 证书为**手动 DNS** 模式签发，**不自动续期**；有效期至 2027-03-02，须在到期前手动重签（或后续补 Unicode-zone 自动化钩子）。
+- 签发时添加的 `_acme-challenge` TXT 记录可删除。
+- 生产部署顺序：改 sing-box 配置并 `sing-box check` →（低峰）`systemctl restart sing-box` 释放 443 → `docker compose up -d` 由 nginx 接管 80/443 → `nginx -t` + 验收；回滚见 §3.7。
+- 已知量均已确认：`HARBOR_PROXY_SNI=www.bing.com`、sing-box 1.14.5（anytls 支持）、`ufw` 未启用（云安全组放行）。
