@@ -19,17 +19,18 @@ export function ArtworkGallery({ artworks, onSelectArtwork }: ArtworkGalleryProp
     () => [ALL_CATEGORY, ...Array.from(new Set(artworks.map((item) => item.category)))],
     [artworks],
   );
+  const safeCategory = categories.includes(activeCategory) ? activeCategory : ALL_CATEGORY;
 
   const visibleArtworks =
-    activeCategory === ALL_CATEGORY
+    safeCategory === ALL_CATEGORY
       ? artworks
-      : artworks.filter((item) => item.category === activeCategory);
+      : artworks.filter((item) => item.category === safeCategory);
 
   return (
     <div className="space-y-8">
       <section aria-label="作品分类筛选" className="flex flex-wrap gap-2">
         {categories.map((category) => {
-          const isActive = activeCategory === category;
+          const isActive = safeCategory === category;
           return (
             <button
               key={category}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   QueryClientProvider,
   useMutation,
@@ -62,14 +62,21 @@ function SpaceWorkspace() {
   });
   const user: HarborUser | null = meQuery.data ?? null;
 
+  const resetPrivateSessionState = useCallback(() => {
+    queryClient.removeQueries({ queryKey: ['space'] });
+    queryClient.removeQueries({ queryKey: ['audit-logs'] });
+    queryClient.removeQueries({ queryKey: ['meta'] });
+    setSelectedArtwork(null);
+    setActiveTab('studio');
+    setStudioError(null);
+    setStudioNotice(null);
+  }, [queryClient]);
+
   useEffect(() => {
     if (meQuery.data === null) {
-      queryClient.removeQueries({ queryKey: ['space'] });
-      queryClient.removeQueries({ queryKey: ['audit-logs'] });
-      queryClient.removeQueries({ queryKey: ['meta'] });
-      setSelectedArtwork(null);
+      resetPrivateSessionState();
     }
-  }, [meQuery.data, queryClient]);
+  }, [meQuery.data, resetPrivateSessionState]);
 
   const limitsQuery = useQuery({
     queryKey: ['meta', 'limits'],
@@ -85,12 +92,7 @@ function SpaceWorkspace() {
 
   const clearPrivateSessionCache = () => {
     queryClient.setQueryData(['auth', 'me'], null);
-    queryClient.removeQueries({ queryKey: ['space'] });
-    queryClient.removeQueries({ queryKey: ['audit-logs'] });
-    queryClient.removeQueries({ queryKey: ['meta'] });
-    setActiveTab('studio');
-    setStudioError(null);
-    setStudioNotice(null);
+    resetPrivateSessionState();
     setAuthError(null);
   };
 
@@ -151,6 +153,7 @@ function SpaceWorkspace() {
       setStudioError(null);
     },
     onError: (err) => {
+      setStudioNotice(null);
       setStudioError(err instanceof HarborApiError ? err.message : '更新作品失败');
     },
   });
@@ -162,6 +165,7 @@ function SpaceWorkspace() {
       setStudioError(null);
     },
     onError: (err) => {
+      setStudioNotice(null);
       setStudioError(err instanceof HarborApiError ? err.message : '删除作品失败');
     },
   });
@@ -212,11 +216,12 @@ function SpaceWorkspace() {
         ? queryError.message
         : '加载工作台数据失败'
       : null);
+  const effectiveTab: ActiveTab = user.role === 'owner' ? activeTab : 'studio';
   const cardBusy = updateMutation.isPending || deleteMutation.isPending;
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as ActiveTab)}>
+      <Tabs value={effectiveTab} onValueChange={(value) => setActiveTab(value as ActiveTab)}>
         <header className="border-b border-stone-200 bg-white/90 backdrop-blur">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
             <div className="flex items-center gap-3">

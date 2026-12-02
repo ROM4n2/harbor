@@ -381,4 +381,58 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       window.removeEventListener('unhandledrejection', onWindowUnhandled);
     }
   });
+
+  it('resets activeTab to studio when owner session expires on audit tab and partner logs in', async () => {
+    const queryClient = createHarborQueryClient();
+    let sessionRole: 'owner' | 'partner' | null = 'owner';
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        if (!sessionRole) {
+          return jsonResponse({ error: { code: 'unauthorized', error_class: 'permanent' } }, 401);
+        }
+        return jsonResponse({ user: { id: 'u0', username: sessionRole, role: sessionRole } });
+      }
+      if (url.endsWith('/api/v1/auth/login')) {
+        sessionRole = 'partner';
+        return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks')) {
+        return jsonResponse({ items: [], counts: { public: 0, private: 0, total: 0 } });
+      }
+      if (url.includes('/api/v1/audit-logs')) {
+        return jsonResponse({ items: [], total: 0, limit: 50, offset: 0 });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<SpaceApp queryClient={queryClient} />);
+
+    const auditTab = await screen.findByRole('tab', { name: /审计日志/i });
+    fireEvent.mouseDown(auditTab, { button: 0 });
+    fireEvent.click(auditTab);
+    await screen.findByText(/安全审计日志/);
+
+    // Simulate external session expiry via meQuery refetch returning 401 -> null
+    sessionRole = null;
+    await queryClient.refetchQueries({ queryKey: ['auth', 'me'] });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
+    });
+
+    // Partner logs in and must immediately see studio content (never a blank audit tab)
+    fireEvent.change(screen.getByLabelText(/用户名/i), { target: { value: 'partner' } });
+    fireEvent.change(screen.getByLabelText(/密码/i), { target: { value: 'good-pass' } });
+    fireEvent.click(screen.getByRole('button', { name: /登录/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('三步上传与分区发布')).toBeTruthy();
+    });
+  });
 });
