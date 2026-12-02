@@ -4,3 +4,6 @@
 **/dist
 .git
 .dfs
+server/bin
+server/tmp
+*.exe

@@ -16,3 +16,8 @@ node_modules/
 web/dist/
 .pytest_cache/
 __pycache__/
+server/bin/
+server/tmp/
+server/*.exe
+server/harbor-api
+coverage.out

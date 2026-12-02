@@ -1,0 +1,4 @@
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS media_assets;
+DROP TABLE IF EXISTS artworks;
+DROP TABLE IF EXISTS users;
