@@ -18,3 +18,9 @@ services:
       - ../nginx/stream.conf.template:/etc/nginx/templates/stream.conf.template:ro
       - ../nginx/http.conf.template:/etc/nginx/templates/http.conf.template:ro
       - ${HARBOR_SSL_CERT_DIR}:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
