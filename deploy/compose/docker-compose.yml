@@ -1,0 +1,26 @@
+services:
+  harbor-web:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/Dockerfile.web
+    image: ${HARBOR_WEB_IMAGE:-harbor-web:m1}
+    container_name: harbor-web
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      HARBOR_DOMAIN: ${HARBOR_DOMAIN}
+      HARBOR_PROXY_SNI: ${HARBOR_PROXY_SNI}
+      HARBOR_ANYTLS_PORT: ${HARBOR_ANYTLS_PORT}
+      HARBOR_HTTPS_INTERNAL_PORT: ${HARBOR_HTTPS_INTERNAL_PORT}
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/conf.d
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/stream.conf.template:/etc/nginx/templates/stream.conf.template:ro
+      - ../nginx/http.conf.template:/etc/nginx/templates/http.conf.template:ro
+      - ${HARBOR_SSL_CERT_DIR}:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

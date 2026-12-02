@@ -1,0 +1,15 @@
+map $ssl_preread_server_name $harbor_sni_upstream {
+    hostnames;
+    ${HARBOR_PROXY_SNI}       127.0.0.1:${HARBOR_ANYTLS_PORT};
+    ${HARBOR_DOMAIN}          127.0.0.1:${HARBOR_HTTPS_INTERNAL_PORT};
+    *.${HARBOR_DOMAIN}        127.0.0.1:${HARBOR_HTTPS_INTERNAL_PORT};
+    default                   127.0.0.1:${HARBOR_ANYTLS_PORT};
+}
+
+server {
+    listen 443;
+    ssl_preread on;
+    proxy_connect_timeout 5s;
+    proxy_timeout 1h;
+    proxy_pass $harbor_sni_upstream;
+}
