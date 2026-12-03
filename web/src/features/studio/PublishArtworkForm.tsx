@@ -59,12 +59,21 @@ export function PublishArtworkForm({
   };
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-      <h2 className="mb-4 text-lg font-semibold text-stone-900">三步上传与分区发布</h2>
+    <section className="space-y-6">
+      <div className="border-b border-thin-flow pb-3.5">
+        <h2 className="font-display text-2xl font-bold leading-snug text-cobalt-run">
+          三步上传与分区发布
+        </h2>
+        <p className="mt-1 text-sm text-kiln-slate">
+          选图后填写说明并指定可见范围，后端自动转码为 WebP 与缩略图
+        </p>
+      </div>
+
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
-        <div>
-          <p className="mb-2 text-xs font-semibold tracking-wide text-amber-800">
-            第一步 · 选择设计图片
+        <div className="space-y-2.5">
+          <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.06em] text-glassy-sapphire">
+            <span className="rounded-sm bg-drip-ghost px-1.5 py-0.5 text-cobalt-run">01</span>
+            <span>选择设计图片</span>
           </p>
           <UploadDropzone
             limits={limits}
@@ -74,86 +83,102 @@ export function PublishArtworkForm({
           />
         </div>
 
-        <div>
-          <p className="mb-3 text-xs font-semibold tracking-wide text-amber-800">
-            第二步 · 填写作品信息
+        <div className="space-y-3 border-t border-ash pt-6">
+          <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.06em] text-glassy-sapphire">
+            <span className="rounded-sm bg-drip-ghost px-1.5 py-0.5 text-cobalt-run">02</span>
+            <span>填写作品信息</span>
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-stone-800">作品标题</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium text-glassy-sapphire">作品标题</span>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="例如：灯塔品牌视觉初稿"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                className="kiln-input"
               />
             </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-stone-800">作品分类</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium text-glassy-sapphire">作品分类</span>
               <input
                 type="text"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 placeholder="品牌视觉 / 交互界面 / 插画探索"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                className="kiln-input"
               />
             </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-stone-800">创作年份</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium text-glassy-sapphire">创作年份</span>
               <input
                 type="number"
                 value={year}
                 onChange={(e) => setYear(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                className="kiln-input font-mono"
               />
             </label>
-            <label className="space-y-1 text-sm">
-              <span className="font-medium text-stone-800">标签（逗号分隔）</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium text-glassy-sapphire">标签（逗号分隔）</span>
               <input
                 type="text"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
                 placeholder="视觉规范, 草图"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                className="kiln-input"
               />
             </label>
-            <label className="space-y-1 text-sm sm:col-span-2">
-              <span className="font-medium text-stone-800">创作说明</span>
+            <label className="space-y-1.5 text-sm sm:col-span-2">
+              <span className="font-medium text-glassy-sapphire">创作说明</span>
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="记录灵感来源、配色思路或迭代备注"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+                className="kiln-input"
               />
             </label>
           </div>
         </div>
 
-        <div className="space-y-3">
-          <p className="text-xs font-semibold tracking-wide text-amber-800">
-            第三步 · 选择可见性与发布
+        <div className="space-y-4 border-t border-ash pt-6">
+          <p className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.06em] text-glassy-sapphire">
+            <span className="rounded-sm bg-drip-ghost px-1.5 py-0.5 text-cobalt-run">03</span>
+            <span>选择可见性与发布</span>
           </p>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 px-4 py-2.5 text-sm">
+          <div className="flex flex-wrap gap-3">
+            <label
+              className={
+                visibility === 'private'
+                  ? 'flex cursor-pointer items-center gap-2.5 rounded-md border border-cobalt-run bg-drip-ghost px-4 py-2.5 text-sm font-semibold text-glassy-sapphire transition-colors duration-150'
+                  : 'flex cursor-pointer items-center gap-2.5 rounded-md border border-ash bg-shelf px-4 py-2.5 text-sm font-medium text-glassy-sapphire transition-colors duration-150 hover:border-kiln-slate'
+              }
+            >
               <input
                 type="radio"
                 name="visibility"
                 value="private"
                 checked={visibility === 'private'}
                 onChange={() => setVisibility('private')}
+                className="accent-cobalt-run"
               />
               <span>仅两人私密可见</span>
             </label>
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-stone-300 px-4 py-2.5 text-sm">
+            <label
+              className={
+                visibility === 'public'
+                  ? 'flex cursor-pointer items-center gap-2.5 rounded-md border border-cobalt-run bg-drip-ghost px-4 py-2.5 text-sm font-semibold text-glassy-sapphire transition-colors duration-150'
+                  : 'flex cursor-pointer items-center gap-2.5 rounded-md border border-ash bg-shelf px-4 py-2.5 text-sm font-medium text-glassy-sapphire transition-colors duration-150 hover:border-kiln-slate'
+              }
+            >
               <input
                 type="radio"
                 name="visibility"
                 value="public"
                 checked={visibility === 'public'}
                 onChange={() => setVisibility('public')}
+                className="accent-cobalt-run"
               />
               <span>公开到 art.</span>
             </label>

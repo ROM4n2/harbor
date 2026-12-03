@@ -14,7 +14,7 @@ export const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-stone-950/75 backdrop-blur-sm',
+      'fixed inset-0 z-50 bg-glassy-sapphire/52 backdrop-blur-[4px]',
       className,
     )}
     {...props}
@@ -32,7 +32,7 @@ export const DialogContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-stone-50 p-6 text-stone-900 shadow-2xl focus:outline-none',
+          'max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-cobalt-run bg-ceramic-paper p-6 text-glassy-sapphire shadow-[var(--shadow-modal-plate)] focus:outline-none',
           className,
         )}
         {...props}
@@ -59,7 +59,10 @@ export const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-xl font-semibold text-stone-900', className)}
+    className={cn(
+      'font-display text-2xl font-bold leading-snug tracking-[-0.01em] text-glassy-sapphire',
+      className,
+    )}
     {...props}
   />
 ));
@@ -71,7 +74,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-sm text-stone-600', className)}
+    className={cn('text-[15px] leading-[1.72] text-kiln-slate', className)}
     {...props}
   />
 ));

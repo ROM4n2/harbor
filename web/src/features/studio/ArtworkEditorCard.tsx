@@ -54,43 +54,22 @@ export function ArtworkEditorCard({
   };
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+    <article className="flex flex-col overflow-hidden rounded-md border border-ash bg-ceramic-paper transition-colors duration-150 hover:border-cobalt-run">
       <button
         type="button"
         onClick={() => onPreview(artwork)}
-        className="block aspect-[4/3] w-full overflow-hidden bg-stone-100 text-left"
+        className="block border-b border-ash bg-ceramic-paper p-2.5 text-left"
       >
-        <img
-          src={artwork.thumbUrl ?? artwork.coverUrl}
-          alt={artwork.title}
-          className="h-full w-full object-cover transition hover:scale-[1.02]"
-        />
+        <div className="aspect-[4/3] overflow-hidden rounded-sm border border-ash bg-ceramic-paper">
+          <img
+            src={artwork.thumbUrl ?? artwork.coverUrl}
+            alt={artwork.title}
+            className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-kiln)] hover:scale-[1.015]"
+          />
+        </div>
       </button>
 
-      <div className="space-y-3 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-amber-700">
-            {artwork.category} · {artwork.year}
-          </span>
-          <span
-            className={
-              artwork.visibility === 'public'
-                ? 'inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700'
-                : 'inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700'
-            }
-          >
-            {artwork.visibility === 'public' ? (
-              <>
-                <Eye className="h-3 w-3" /> 公开到 art.
-              </>
-            ) : (
-              <>
-                <EyeOff className="h-3 w-3" /> 仅两人私密
-              </>
-            )}
-          </span>
-        </div>
-
+      <div className="flex flex-1 flex-col justify-between space-y-3 p-4">
         {editing ? (
           <div className="space-y-2.5">
             <input
@@ -98,30 +77,30 @@ export function ArtworkEditorCard({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               aria-label={`编辑标题 ${artwork.title}`}
-              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+              className="kiln-input py-1.5 text-sm"
             />
             <input
               type="text"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               aria-label={`编辑分类 ${artwork.title}`}
-              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+              className="kiln-input py-1.5 text-sm"
             />
             <input
               type="text"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               aria-label={`编辑标签 ${artwork.title}`}
-              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+              className="kiln-input py-1.5 text-sm"
             />
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               aria-label={`编辑说明 ${artwork.title}`}
-              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+              className="kiln-input py-1.5 text-sm"
             />
-            <div className="flex gap-2">
+            <div className="flex gap-2 pt-1">
               <Button size="sm" disabled={busy} onClick={() => void handleSaveEdit()}>
                 保存修改
               </Button>
@@ -138,25 +117,51 @@ export function ArtworkEditorCard({
             </div>
           </div>
         ) : (
-          <>
-            <h3 className="text-base font-semibold text-stone-900">{artwork.title}</h3>
-            <p className="line-clamp-2 text-sm text-stone-600">{artwork.description}</p>
+          <div className="space-y-2">
+            <h3 className="text-base font-semibold leading-snug text-glassy-sapphire">
+              {artwork.title}
+            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs font-medium text-kiln-slate">
+                {artwork.category} · {artwork.year}
+              </span>
+              <span
+                className={
+                  artwork.visibility === 'public'
+                    ? 'inline-flex items-center gap-1 rounded-sm border border-thin-flow bg-drip-ghost px-2 py-0.5 font-mono text-xs font-semibold text-glassy-sapphire'
+                    : 'inline-flex items-center gap-1 rounded-sm border border-ash bg-shelf px-2 py-0.5 font-mono text-xs font-medium text-kiln-slate'
+                }
+              >
+                {artwork.visibility === 'public' ? (
+                  <>
+                    <Eye className="h-3 w-3 text-cobalt-run" /> 公开到 art.
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="h-3 w-3" /> 仅两人私密
+                  </>
+                )}
+              </span>
+            </div>
+            <p className="line-clamp-2 text-sm leading-relaxed text-kiln-slate">
+              {artwork.description}
+            </p>
             {artwork.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {artwork.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-600"
+                    className="rounded-sm border border-ash bg-shelf px-2 py-0.5 font-mono text-xs text-kiln-slate"
                   >
                     {tag}
                   </span>
                 ))}
               </div>
             )}
-          </>
+          </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-ash pt-3">
           <Button
             variant="outline"
             size="sm"

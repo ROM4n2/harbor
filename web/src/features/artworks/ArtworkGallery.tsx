@@ -28,18 +28,19 @@ export function ArtworkGallery({ artworks, onSelectArtwork }: ArtworkGalleryProp
 
   return (
     <div className="space-y-8">
-      <section aria-label="作品分类筛选" className="flex flex-wrap gap-2">
+      <section aria-label="作品分类筛选" className="flex flex-wrap items-center gap-2.5">
         {categories.map((category) => {
           const isActive = safeCategory === category;
           return (
             <button
               key={category}
               type="button"
+              aria-pressed={isActive}
               onClick={() => setActiveCategory(category)}
               className={
                 isActive
-                  ? 'rounded-full bg-stone-900 px-4 py-1.5 text-sm font-medium text-stone-50 transition'
-                  : 'rounded-full border border-stone-300 bg-white px-4 py-1.5 text-sm text-stone-700 transition hover:border-stone-500'
+                  ? 'rounded-pill border border-cobalt-run bg-drip-ghost px-4 py-1.5 font-mono text-xs font-semibold tracking-[0.04em] text-glassy-sapphire transition-colors duration-150'
+                  : 'rounded-pill border border-ash bg-ceramic-paper px-4 py-1.5 font-mono text-xs font-medium tracking-[0.04em] text-kiln-slate transition-colors duration-150 hover:border-cobalt-run hover:text-glassy-sapphire'
               }
             >
               {category}
@@ -48,27 +49,34 @@ export function ArtworkGallery({ artworks, onSelectArtwork }: ArtworkGalleryProp
         })}
       </section>
 
-      <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <section className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
         {visibleArtworks.map((artwork) => (
           <button
             key={artwork.id}
             type="button"
             onClick={() => onSelectArtwork(artwork)}
-            className="group overflow-hidden rounded-2xl border border-stone-200 bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+            className="group flex flex-col overflow-hidden rounded-md border border-ash bg-ceramic-paper text-left transition-[border-color,transform] duration-150 ease-[var(--ease-kiln)] hover:-translate-y-[1px] hover:border-cobalt-run"
           >
-            <div className="aspect-[4/3] overflow-hidden bg-stone-100">
-              <img
-                src={artwork.thumbUrl ?? artwork.coverUrl}
-                alt={artwork.title}
-                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-              />
+            {/* Neutral Ceramic Paper matboard preserves true artwork colors */}
+            <div className="bg-ceramic-paper p-3 pb-0">
+              <div className="aspect-[4/3] overflow-hidden rounded-sm border border-ash bg-ceramic-paper">
+                <img
+                  src={artwork.thumbUrl ?? artwork.coverUrl}
+                  alt={artwork.title}
+                  className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-kiln)] group-hover:scale-[1.015]"
+                />
+              </div>
             </div>
-            <div className="space-y-2 p-5">
-              <p className="text-xs font-medium text-amber-700">
+            <div className="space-y-1.5 p-5">
+              <h2 className="text-base font-semibold leading-snug text-glassy-sapphire">
+                {artwork.title}
+              </h2>
+              <p className="font-mono text-xs font-medium tracking-[0.06em] text-kiln-slate">
                 {artwork.category} · {artwork.year}
               </p>
-              <h2 className="text-base font-semibold text-stone-900">{artwork.title}</h2>
-              <p className="line-clamp-2 text-sm text-stone-600">{artwork.description}</p>
+              <p className="line-clamp-2 pt-0.5 text-sm leading-relaxed text-kiln-slate">
+                {artwork.description}
+              </p>
             </div>
           </button>
         ))}

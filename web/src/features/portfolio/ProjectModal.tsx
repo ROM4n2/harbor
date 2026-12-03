@@ -18,69 +18,69 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
   return (
     <Dialog open={Boolean(project)} onOpenChange={(open) => !open && onClose()}>
       {project && (
-        <DialogContent className="border-slate-800 bg-slate-900 text-slate-100">
-          <DialogHeader className="border-b border-slate-800 pb-4">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-sky-400">
+        <DialogContent>
+          <DialogHeader className="border-b border-ash pb-4">
+            <div className="space-y-1.5">
+              <DialogTitle>{project.title}</DialogTitle>
+              <p className="font-mono text-xs font-medium tracking-[0.06em] text-cobalt-run">
                 {project.role} · {project.period}
               </p>
-              <DialogTitle className="mt-1 text-white">{project.title}</DialogTitle>
               <DialogDescription className="sr-only">{project.summary}</DialogDescription>
             </div>
             <DialogClose
               aria-label="关闭"
-              className="rounded-lg border border-slate-700 p-2 text-slate-300 transition hover:border-slate-500 hover:text-white"
+              className="rounded-md border border-kiln-slate bg-shelf p-2 text-glassy-sapphire transition-colors duration-150 hover:border-cobalt-run hover:bg-drip-ghost"
             >
               <X className="h-4 w-4" />
             </DialogClose>
           </DialogHeader>
 
-          <div className="mt-5 space-y-5 text-sm leading-relaxed text-slate-300">
-            <section>
-              <h3 className="flex items-center gap-2 font-semibold text-white">
-                <Layers className="h-4 w-4 text-sky-400" />
+          <div className="mt-5 space-y-6 text-[15px] leading-[1.72] text-glassy-sapphire">
+            <section className="space-y-2">
+              <h3 className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.08em] text-cobalt-run">
+                <Layers className="h-4 w-4" />
                 系统架构与数据流
               </h3>
-              <p className="mt-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-slate-200">
+              <p className="rounded-md border border-ash bg-shelf p-4 text-sm leading-relaxed text-glassy-sapphire">
                 {project.architecture}
               </p>
             </section>
 
-            <section>
-              <h3 className="flex items-center gap-2 font-semibold text-white">
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            <section className="space-y-2.5">
+              <h3 className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.08em] text-cobalt-run">
+                <CheckCircle2 className="h-4 w-4" />
                 工程难点与实现细节
               </h3>
-              <ul className="mt-2 space-y-2">
+              <ul className="space-y-2 text-sm leading-relaxed">
                 {project.highlights.map((item) => (
-                  <li key={item} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sky-400" />
+                  <li key={item} className="flex items-start gap-2.5">
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-[1px] bg-cobalt-run" />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </section>
 
-            <section>
-              <h3 className="flex items-center gap-2 font-semibold text-white">
-                <Gauge className="h-4 w-4 text-amber-400" />
+            <section className="space-y-3 border-t border-ash pt-4">
+              <h3 className="flex items-center gap-2 font-mono text-xs font-semibold tracking-[0.08em] text-cobalt-run">
+                <Gauge className="h-4 w-4" />
                 量化指标与技术栈
               </h3>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2">
                 {project.metrics.map((metric) => (
                   <span
                     key={metric}
-                    className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300"
+                    className="rounded-sm bg-drip-ghost px-2.5 py-1 font-mono text-xs font-medium text-glassy-sapphire"
                   >
                     {metric}
                   </span>
                 ))}
               </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {project.techStack.map((tech) => (
                   <span
                     key={tech}
-                    className="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300"
+                    className="rounded-sm border border-ash bg-shelf px-2.5 py-1 font-mono text-xs text-kiln-slate"
                   >
                     {tech}
                   </span>

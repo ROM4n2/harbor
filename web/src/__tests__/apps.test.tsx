@@ -12,13 +12,14 @@ afterEach(() => {
 
 describe('ApexApp (Portal / and Career /cv)', () => {
   it('renders navigation portal at / linking to /cv and art., and navigates to pure /cv resume', () => {
-    render(<ApexApp initialEntries={['/']} />);
+    const { container } = render(<ApexApp initialEntries={['/']} />);
 
     const cvLink = screen.getByRole('link', { name: /进入求职简历/i });
     expect(cvLink.getAttribute('href')).toBe('/cv');
 
     const artLink = screen.getByRole('link', { name: /访问 art\. 作品集/i });
     expect(artLink.getAttribute('href')).toMatch(/^https:\/\/art\./);
+    expect(container.querySelectorAll('a[href*="space."]').length).toBe(0);
 
     fireEvent.click(cvLink);
 
@@ -199,5 +200,78 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
     fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('falls back to ALL_CATEGORY when the selected category disappears after refetch', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'pub-1',
+                title: '港湾字标系统',
+                description: '品牌规范说明',
+                category: '品牌视觉',
+                year: 2026,
+                visibility: 'public',
+                tags: ['字标'],
+                cover_url: '/media/public/pub-1.webp',
+              },
+              {
+                id: 'pub-2',
+                title: '临时草图',
+                description: '稍后下架的分类',
+                category: '草图实验',
+                year: 2026,
+                visibility: 'public',
+                tags: [],
+                cover_url: '/media/public/pub-2.webp',
+              },
+            ],
+            total: 2,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'pub-1',
+                title: '港湾字标系统',
+                description: '品牌规范说明',
+                category: '品牌视觉',
+                year: 2026,
+                visibility: 'public',
+                tags: ['字标'],
+                cover_url: '/media/public/pub-1.webp',
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { createHarborQueryClient } = await import('@/shared/query/queryClient');
+    const queryClient = createHarborQueryClient();
+    render(<ArtApp queryClient={queryClient} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('临时草图')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '草图实验' }));
+    expect(screen.queryByText('港湾字标系统')).toBeNull();
+
+    await queryClient.refetchQueries({ queryKey: ['public-artworks'] });
+
+    await waitFor(() => {
+      expect(screen.getByText('港湾字标系统')).toBeTruthy();
+    });
   });
 });

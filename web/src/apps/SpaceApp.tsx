@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import { LogOut, Shield, Sparkles } from 'lucide-react';
+import { LogOut, Shield } from 'lucide-react';
 import { AuditLogPanel } from '@/features/audit/AuditLogPanel';
 import { LoginPanel } from '@/features/auth/LoginPanel';
 import { ArtworkLightbox } from '@/features/artworks/ArtworkLightbox';
@@ -36,6 +36,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 
 type ActiveTab = 'studio' | 'audit';
 type VisibilityFilter = 'all' | ArtworkVisibility;
+
+function SpaceDripRule() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 132 12"
+      className="mt-0.5 h-3 w-32 text-cobalt-run"
+      fill="currentColor"
+    >
+      <path d="M0 1.5H132V3H125C123.3 3 122.6 4.2 122.6 6.5C122.6 8.5 121.6 11 120 11C118.4 11 117.4 8.5 117.4 6.5C117.4 4.2 116.7 3 115 3H0V1.5Z" />
+    </svg>
+  );
+}
 
 function SpaceWorkspace() {
   const queryClient = useQueryClient();
@@ -125,6 +138,7 @@ function SpaceWorkspace() {
         clearPrivateSessionCache();
         return;
       }
+      setStudioNotice(null);
       setStudioError(err instanceof HarborApiError ? err.message : '退出登录失败');
     },
   });
@@ -151,6 +165,7 @@ function SpaceWorkspace() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['space', 'artworks'] });
       setStudioError(null);
+      setStudioNotice(null);
     },
     onError: (err) => {
       setStudioNotice(null);
@@ -163,6 +178,7 @@ function SpaceWorkspace() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['space', 'artworks'] });
       setStudioError(null);
+      setStudioNotice(null);
     },
     onError: (err) => {
       setStudioNotice(null);
@@ -172,7 +188,7 @@ function SpaceWorkspace() {
 
   if (meQuery.isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50 text-sm text-stone-600">
+      <div className="kiln-shelf-surface flex min-h-screen items-center justify-center font-mono text-xs tracking-[0.06em] text-kiln-slate">
         正在校验会话状态…
       </div>
     );
@@ -220,18 +236,18 @@ function SpaceWorkspace() {
   const cardBusy = updateMutation.isPending || deleteMutation.isPending;
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="kiln-shelf-surface min-h-screen text-glassy-sapphire">
       <Tabs value={effectiveTab} onValueChange={(value) => setActiveTab(value as ActiveTab)}>
-        <header className="border-b border-stone-200 bg-white/90 backdrop-blur">
+        <header className="sticky top-0 z-30 border-b border-thin-flow bg-shelf/95 backdrop-blur-sm">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-            <div className="flex items-center gap-3">
-              <Sparkles className="h-5 w-5 text-amber-700" />
-              <div>
-                <h1 className="text-base font-semibold text-stone-900">Harbor Space · 伴侣共创工作台</h1>
-                <p className="text-xs text-stone-500">
-                  当前登录：{user.username}（{user.role === 'owner' ? '管理员' : '共创伴侣'}）
-                </p>
-              </div>
+            <div>
+              <h1 className="font-display text-xl font-bold leading-snug tracking-[0.02em] text-cobalt-run">
+                Harbor Space · 伴侣共创工作台
+              </h1>
+              <SpaceDripRule />
+              <p className="mt-1 font-mono text-xs text-kiln-slate">
+                当前登录：{user.username}（{user.role === 'owner' ? '管理员' : '共创伴侣'}）
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -263,17 +279,20 @@ function SpaceWorkspace() {
 
         <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
           {activeStudioError && (
-            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <p
+              role="alert"
+              className="rounded-md border border-oxide-border bg-oxide-alert-bg px-4 py-3 text-sm font-medium text-oxide-alert"
+            >
               {activeStudioError}
             </p>
           )}
           {studioNotice && (
-            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <p className="rounded-md border border-cobalt-run bg-drip-ghost px-4 py-3 text-sm font-medium text-glassy-sapphire">
               {studioNotice}
             </p>
           )}
 
-          <TabsContent value="studio" className="space-y-8">
+          <TabsContent value="studio" className="space-y-10">
             <PublishArtworkForm
               limits={limitsQuery.data ?? null}
               busy={publishMutation.isPending}
@@ -284,37 +303,43 @@ function SpaceWorkspace() {
               }}
             />
 
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-lg font-semibold text-stone-900">
-                  全部作品（共 {counts.total} 件 · 公开 {counts.public} · 私密 {counts.private}）
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-thin-flow pb-3.5">
+                <h2 className="font-display text-2xl font-bold leading-snug text-glassy-sapphire">
+                  全部作品（共 <span className="font-mono text-cobalt-run">{counts.total}</span> 件 · 公开{' '}
+                  <span className="font-mono text-cobalt-run">{counts.public}</span> · 私密{' '}
+                  <span className="font-mono text-kiln-slate">{counts.private}</span>）
                 </h2>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(
                     [
                       ['all', '全部'],
                       ['public', '仅公开'],
                       ['private', '仅私密'],
                     ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      onClick={() => setVisibilityFilter(val)}
-                      className={
-                        visibilityFilter === val
-                          ? 'rounded-full bg-stone-900 px-3.5 py-1 text-xs font-medium text-white'
-                          : 'rounded-full border border-stone-300 bg-white px-3.5 py-1 text-xs text-stone-700'
-                      }
-                    >
-                      {label}
-                    </button>
-                  ))}
+                  ).map(([val, label]) => {
+                    const isActive = visibilityFilter === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => setVisibilityFilter(val)}
+                        className={
+                          isActive
+                            ? 'rounded-pill border border-cobalt-run bg-drip-ghost px-3.5 py-1 font-mono text-xs font-semibold text-glassy-sapphire transition-colors duration-150'
+                            : 'rounded-pill border border-ash bg-ceramic-paper px-3.5 py-1 font-mono text-xs font-medium text-kiln-slate transition-colors duration-150 hover:border-cobalt-run hover:text-glassy-sapphire'
+                        }
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {visibleArtworks.length === 0 ? (
-                <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
+                <p className="rounded-md border border-ash bg-ceramic-paper p-10 text-center text-sm text-kiln-slate">
                   当前筛选条件下暂无作品。
                 </p>
               ) : (

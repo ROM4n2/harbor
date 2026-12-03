@@ -1,8 +1,188 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/barlow-condensed-500-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/barlow-condensed-500-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/barlow-condensed-700-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/barlow-condensed-700-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../assets/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@theme {
+  /* Harbor · Cobalt Glaze River (clay-ceramics-fracture-glaze-river-shelf) */
+  --color-shelf: #F2F1EC;
+  --color-ceramic-paper: #FAF9F6;
+  --color-ash: #D8D5CE;
+  --color-grog: #A7A39A;
+  --color-kiln-slate: #4A5D82;
+  --color-cobalt-run: #1E3FAE;
+  --color-thin-flow: #8EA6DD;
+  --color-glassy-sapphire: #0B1E4D;
+  --color-drip-ghost: #D7E3F5;
+  --color-oxide-alert: #9F1239;
+  --color-oxide-border: #C8234E;
+  --color-oxide-alert-bg: #FFF1F2;
+
+  --font-display: "Barlow Condensed", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  --shadow-modal-plate: 0 18px 40px -16px rgba(11, 30, 77, 0.22);
+  --ease-kiln: cubic-bezier(0.2, 0, 0, 1);
+}
+
 @layer base {
   html {
+    background-color: var(--color-shelf);
+    color: var(--color-glassy-sapphire);
+    font-family: var(--font-sans);
     scroll-behavior: smooth;
+    scrollbar-color: var(--color-thin-flow) var(--color-shelf);
+    scrollbar-width: thin;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--color-shelf);
+    color: var(--color-glassy-sapphire);
+    caret-color: var(--color-cobalt-run);
+    font-size: 0.9375rem;
+    line-height: 1.72;
+  }
+
+  ::selection {
+    background-color: var(--color-drip-ghost);
+    color: var(--color-glassy-sapphire);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cobalt-run);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1.5px;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background-color: var(--color-shelf);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-thin-flow);
+    border: 2px solid var(--color-shelf);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-cobalt-run);
+  }
+}
+
+/* Subtle mineral grog flecks evoking high-fired stoneware kiln shelf */
+.kiln-shelf-surface {
+  background-color: var(--color-shelf);
+  background-image:
+    radial-gradient(circle at 18px 24px, rgba(167, 163, 154, 0.22) 1px, transparent 1.2px),
+    radial-gradient(circle at 96px 68px, rgba(167, 163, 154, 0.16) 1px, transparent 1.1px),
+    radial-gradient(circle at 164px 142px, rgba(167, 163, 154, 0.14) 0.9px, transparent 1.1px);
+  background-size: 210px 190px;
+}
+
+.kiln-input {
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-kiln-slate);
+  background-color: var(--color-ceramic-paper);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-glassy-sapphire);
+  transition: border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln);
+}
+
+.kiln-input::placeholder {
+  color: var(--color-kiln-slate);
+  opacity: 1;
+}
+
+.kiln-input:focus-visible {
+  border-color: var(--color-cobalt-run);
+  outline: 2px solid var(--color-cobalt-run);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

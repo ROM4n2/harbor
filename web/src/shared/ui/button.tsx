@@ -4,21 +4,26 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/shared/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-[15px] leading-snug transition-colors duration-150 ease-[var(--ease-kiln)] focus-visible:outline-2 focus-visible:outline-cobalt-run focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        default: 'bg-stone-900 text-stone-50 hover:bg-stone-800',
-        secondary: 'border border-slate-700 bg-slate-800/80 text-white hover:border-sky-400 hover:bg-sky-500/20',
-        outline: 'border border-stone-300 bg-white text-stone-700 hover:border-stone-500 hover:text-stone-900',
-        ghost: 'text-stone-600 hover:bg-stone-100 hover:text-stone-900',
-        destructive: 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100',
+        default:
+          'border border-cobalt-run bg-cobalt-run font-semibold text-ceramic-paper hover:border-glassy-sapphire hover:bg-glassy-sapphire active:border-glassy-sapphire active:bg-glassy-sapphire',
+        secondary:
+          'border border-cobalt-run bg-shelf font-medium text-glassy-sapphire hover:bg-drip-ghost active:bg-drip-ghost',
+        outline:
+          'border border-kiln-slate bg-ceramic-paper font-medium text-glassy-sapphire hover:border-cobalt-run hover:bg-drip-ghost active:bg-drip-ghost',
+        ghost:
+          'border border-transparent bg-transparent font-medium text-glassy-sapphire hover:bg-drip-ghost',
+        destructive:
+          'border border-oxide-border bg-oxide-alert-bg font-medium text-oxide-alert hover:bg-[#FFE4E8]',
       },
       size: {
-        default: 'px-4 py-2',
-        sm: 'rounded-lg px-3 py-1.5 text-xs',
-        lg: 'px-5 py-2.5',
-        icon: 'rounded-lg p-2',
+        default: 'px-5 py-2.5',
+        sm: 'px-3 py-1.5 text-xs',
+        lg: 'px-6 py-3',
+        icon: 'p-2',
       },
     },
     defaultVariants: {

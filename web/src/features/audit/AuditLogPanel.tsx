@@ -18,11 +18,13 @@ export function AuditLogPanel() {
     : null;
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-amber-700" />
-          <h2 className="text-lg font-semibold text-stone-900">安全审计日志（共 {total} 条）</h2>
+    <section className="rounded-md border border-thin-flow bg-ceramic-paper p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-ash pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <ShieldCheck className="h-5 w-5 text-cobalt-run" />
+          <h2 className="font-display text-2xl font-bold leading-snug text-glassy-sapphire">
+            安全审计日志（共 <span className="font-mono">{total}</span> 条）
+          </h2>
         </div>
         <Button variant="outline" size="sm" onClick={() => void refetch()}>
           <RefreshCw className="h-3.5 w-3.5" /> 刷新
@@ -30,39 +32,51 @@ export function AuditLogPanel() {
       </div>
 
       {errorMessage && (
-        <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <p
+          role="alert"
+          className="mb-4 rounded-md border border-oxide-border bg-oxide-alert-bg px-4 py-3 text-sm font-medium text-oxide-alert"
+        >
           {errorMessage}
         </p>
       )}
 
       {isPending ? (
-        <p className="text-sm text-stone-500">正在加载审计记录…</p>
+        <p className="font-mono text-xs tracking-[0.04em] text-kiln-slate">正在加载审计记录…</p>
       ) : items.length === 0 ? (
-        <p className="text-sm text-stone-500">暂无审计记录。</p>
+        <p className="text-sm text-kiln-slate">暂无审计记录。</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-xs text-stone-500">
-                <th className="py-2 pr-4">时间</th>
-                <th className="py-2 pr-4">操作者</th>
-                <th className="py-2 pr-4">动作</th>
-                <th className="py-2 pr-4">目标</th>
-                <th className="py-2 pr-4">结果</th>
+              <tr className="border-b border-thin-flow font-mono text-xs font-semibold tracking-[0.06em] text-cobalt-run">
+                <th className="py-2.5 pr-4">时间</th>
+                <th className="py-2.5 pr-4">操作者</th>
+                <th className="py-2.5 pr-4">动作</th>
+                <th className="py-2.5 pr-4">目标</th>
+                <th className="py-2.5 pr-4">结果</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-stone-100">
+            <tbody className="divide-y divide-ash">
               {items.map((log) => (
-                <tr key={log.id} className="text-stone-700">
-                  <td className="py-2.5 pr-4 font-mono text-xs text-stone-500">
+                <tr
+                  key={log.id}
+                  className="text-glassy-sapphire transition-colors duration-150 hover:bg-drip-ghost/45"
+                >
+                  <td className="py-2.5 pr-4 font-mono text-xs text-kiln-slate">
                     {log.created_at}
                   </td>
-                  <td className="py-2.5 pr-4">{log.actor_username || 'anonymous'}</td>
-                  <td className="py-2.5 pr-4 font-mono text-xs">{log.action}</td>
-                  <td className="py-2.5 pr-4 font-mono text-xs text-stone-500">
+                  <td className="py-2.5 pr-4 font-medium">
+                    {log.actor_username || 'anonymous'}
+                  </td>
+                  <td className="py-2.5 pr-4 font-mono text-xs text-cobalt-run">
+                    {log.action}
+                  </td>
+                  <td className="py-2.5 pr-4 font-mono text-xs text-kiln-slate">
                     {log.target_type}:{log.target_id}
                   </td>
-                  <td className="py-2.5 pr-4">{log.result}</td>
+                  <td className="py-2.5 pr-4 font-mono text-xs font-medium">
+                    {log.result}
+                  </td>
                 </tr>
               ))}
             </tbody>
