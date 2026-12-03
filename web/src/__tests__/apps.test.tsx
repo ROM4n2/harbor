@@ -176,7 +176,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(screen.queryByText(/潮汐与灯塔品牌视觉系统/)).toBeNull();
   });
 
-  it('filters live public artworks by category and opens accessible ArtworkLightbox', async () => {
+  it('filters live public artworks by category, hangs real works on concrete wall slots with zero blue tint or space. links, and navigates lossless #121212 lightbox', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -223,20 +223,37 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       ),
     );
 
-    render(<ArtApp />);
+    const { container } = render(<ArtApp />);
 
     await waitFor(() => {
-      expect(screen.getByText('港湾字标系统')).toBeTruthy();
+      expect(screen.getAllByText('港湾字标系统').length).toBeGreaterThanOrEqual(1);
     });
     expect(screen.queryByText('不应出现的私密条目')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '交互界面' }));
-    expect(screen.getByText('空间排版草图')).toBeTruthy();
-    expect(screen.queryByText('港湾字标系统')).toBeNull();
+    // Strict isolation & 100% zero blue tint on art.
+    expect(container.querySelectorAll('a[href*="space."]').length).toBe(0);
+    expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
 
-    fireEvent.click(screen.getByRole('button', { name: /空间排版草图/i }));
+    // Only real artworks hang on wall slots (2 items => 2 wall slots, never padded with fake placeholders)
+    expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(2);
+
+    // Filter exhibition stream by category
+    const stream = container.querySelector('#exhibition-stream') as HTMLElement;
+    expect(stream).not.toBeNull();
+    fireEvent.click(within(stream).getByRole('button', { name: '交互界面' }));
+    expect(within(stream).getByText('空间排版草图')).toBeTruthy();
+    expect(within(stream).queryByText('港湾字标系统')).toBeNull();
+
+    // Open #121212 lossless lightbox, verify keyboard ArrowRight navigation + zoom + close
+    fireEvent.click(within(stream).getByRole('button', { name: /空间排版草图/i }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('交互网格说明')).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(within(dialog).getByText('品牌规范说明')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /放大/i }));
+    expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).not.toBe('1');
 
     fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -299,19 +316,20 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
     const { createHarborQueryClient } = await import('@/shared/query/queryClient');
     const queryClient = createHarborQueryClient();
-    render(<ArtApp queryClient={queryClient} />);
+    const { container } = render(<ArtApp queryClient={queryClient} />);
 
     await waitFor(() => {
-      expect(screen.getByText('临时草图')).toBeTruthy();
+      expect(screen.getAllByText('临时草图').length).toBeGreaterThanOrEqual(1);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '草图实验' }));
-    expect(screen.queryByText('港湾字标系统')).toBeNull();
+    const stream = container.querySelector('#exhibition-stream') as HTMLElement;
+    fireEvent.click(within(stream).getByRole('button', { name: '草图实验' }));
+    expect(within(stream).queryByText('港湾字标系统')).toBeNull();
 
     await queryClient.refetchQueries({ queryKey: ['public-artworks'] });
 
     await waitFor(() => {
-      expect(screen.getByText('港湾字标系统')).toBeTruthy();
+      expect(within(stream).getByText('港湾字标系统')).toBeTruthy();
     });
   });
 });
