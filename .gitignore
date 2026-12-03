@@ -12,6 +12,7 @@ credentials.json
 
 # Local workflow state & build artifacts
 .dfs/
+harbor-redesign-pack/
 .agents/skills/impeccable/
 .impeccable/config.local.json
 .impeccable/questions/

@@ -7,14 +7,20 @@ export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogPortal = DialogPrimitive.Portal;
 export const DialogClose = DialogPrimitive.Close;
 
+interface DialogOverlayProps
+  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay> {
+  tone?: 'cobalt' | 'neutral';
+}
+
 export const DialogOverlay = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Overlay>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+  DialogOverlayProps
+>(({ className, tone = 'cobalt', ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-glassy-sapphire/52 backdrop-blur-[4px]',
+      'fixed inset-0 z-50 rounded-none',
+      tone === 'neutral' ? 'bg-lightbox-bg/92' : 'bg-glassy-sapphire/65',
       className,
     )}
     {...props}
@@ -22,17 +28,36 @@ export const DialogOverlay = React.forwardRef<
 ));
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+interface DialogContentProps
+  extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+  tone?: 'cobalt' | 'neutral';
+  layout?: 'modal' | 'drawer';
+}
+
 export const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  DialogContentProps
+>(({ className, children, tone = 'cobalt', layout = 'modal', ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay />
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <DialogOverlay tone={tone} />
+    <div
+      className={cn(
+        'fixed inset-0 z-50 flex',
+        layout === 'drawer'
+          ? 'items-stretch justify-end p-0'
+          : 'items-center justify-center p-4',
+      )}
+    >
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg border border-cobalt-run bg-ceramic-paper p-6 text-glassy-sapphire shadow-[var(--shadow-modal-plate)] focus:outline-none',
+          'rounded-none focus:outline-none',
+          layout === 'drawer'
+            ? 'h-full w-full max-w-2xl overflow-y-auto border-l p-6 sm:p-8'
+            : 'max-h-[92vh] w-full max-w-2xl overflow-y-auto border p-6',
+          tone === 'neutral'
+            ? 'border-pure-mat/20 bg-lightbox-bg text-pure-mat'
+            : 'border-cobalt-run bg-ceramic-paper text-glassy-sapphire',
           className,
         )}
         {...props}

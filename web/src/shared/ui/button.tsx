@@ -4,16 +4,18 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/shared/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-[15px] leading-snug transition-colors duration-150 ease-[var(--ease-kiln)] focus-visible:outline-2 focus-visible:outline-cobalt-run focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none text-[15px] leading-snug transition-colors duration-150 ease-[var(--ease-kiln)] focus-visible:outline-2 focus-visible:outline-cobalt-run focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
         default:
-          'border border-cobalt-run bg-cobalt-run font-semibold text-ceramic-paper hover:border-glassy-sapphire hover:bg-glassy-sapphire active:border-glassy-sapphire active:bg-glassy-sapphire',
+          'border border-cobalt-run bg-cobalt-run font-semibold text-pure-mat hover:border-glassy-sapphire hover:bg-glassy-sapphire active:border-glassy-sapphire active:bg-glassy-sapphire',
         secondary:
           'border border-cobalt-run bg-shelf font-medium text-glassy-sapphire hover:bg-drip-ghost active:bg-drip-ghost',
         outline:
           'border border-kiln-slate bg-ceramic-paper font-medium text-glassy-sapphire hover:border-cobalt-run hover:bg-drip-ghost active:bg-drip-ghost',
+        neutral:
+          'border border-pure-mat/35 bg-ink-black font-medium text-pure-mat hover:border-pure-mat hover:bg-pure-mat hover:text-ink-black focus-visible:outline-pure-mat',
         ghost:
           'border border-transparent bg-transparent font-medium text-glassy-sapphire hover:bg-drip-ghost',
         destructive:

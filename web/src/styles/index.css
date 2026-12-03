@@ -50,7 +50,7 @@
 }
 
 @theme {
-  /* Harbor · Cobalt Glaze River (clay-ceramics-fracture-glaze-river-shelf) */
+  /* Retained Harbor semantic token names + Architectural 0px Plate System */
   --color-shelf: #F2F1EC;
   --color-ceramic-paper: #FAF9F6;
   --color-ash: #D8D5CE;
@@ -64,22 +64,31 @@
   --color-oxide-border: #C8234E;
   --color-oxide-alert-bg: #FFF1F2;
 
+  /* Neutral Concrete Gallery & Pure Matboard Tokens (mandatory for art. & space.) */
+  --color-gallery-void: #0E0E10;
+  --color-lightbox-bg: #121212;
+  --color-concrete-base: #1A1A1A;
+  --color-pure-mat: #FFFFFF;
+  --color-ink-black: #0A0A0C;
+
   --font-display: "Barlow Condensed", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-pill: 9999px;
+  /* Strict 0px sharp architectural geometry */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-pill: 0px;
 
-  --shadow-modal-plate: 0 18px 40px -16px rgba(11, 30, 77, 0.22);
+  --shadow-modal-plate: none;
   --ease-kiln: cubic-bezier(0.2, 0, 0, 1);
+  --ease-stage: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   html {
-    background-color: var(--color-shelf);
+    background-color: var(--color-glassy-sapphire);
     color: var(--color-glassy-sapphire);
     font-family: var(--font-sans);
     scroll-behavior: smooth;
@@ -121,8 +130,8 @@
   }
 
   ::-webkit-scrollbar {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-track {
@@ -130,9 +139,8 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--color-thin-flow);
-    border: 2px solid var(--color-shelf);
-    border-radius: 9999px;
+    background-color: var(--color-kiln-slate);
+    border-radius: 0px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
@@ -140,25 +148,19 @@
   }
 }
 
-/* Subtle mineral grog flecks evoking high-fired stoneware kiln shelf */
 .kiln-shelf-surface {
   background-color: var(--color-shelf);
-  background-image:
-    radial-gradient(circle at 18px 24px, rgba(167, 163, 154, 0.22) 1px, transparent 1.2px),
-    radial-gradient(circle at 96px 68px, rgba(167, 163, 154, 0.16) 1px, transparent 1.1px),
-    radial-gradient(circle at 164px 142px, rgba(167, 163, 154, 0.14) 0.9px, transparent 1.1px);
-  background-size: 210px 190px;
 }
 
 .kiln-input {
   width: 100%;
-  border-radius: var(--radius-md);
+  border-radius: 0px;
   border: 1px solid var(--color-kiln-slate);
-  background-color: var(--color-ceramic-paper);
+  background-color: var(--color-pure-mat);
   padding: 0.625rem 0.875rem;
   font-size: 0.9375rem;
   line-height: 1.45;
-  color: var(--color-glassy-sapphire);
+  color: var(--color-ink-black);
   transition: border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln);
 }
 
@@ -173,6 +175,13 @@
   outline-offset: 2px;
 }
 
+/* Neutral focus ring for art. & space. zero-blue-tint zones */
+.neutral-focus:focus-visible,
+.neutral-surface :focus-visible {
+  outline: 2px solid var(--color-pure-mat);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -184,5 +193,32 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0A0A0C !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-surface {
+    background: #FFFFFF !important;
+    color: #0A0A0C !important;
+    border-color: #0A0A0C !important;
+    box-shadow: none !important;
   }
 }
