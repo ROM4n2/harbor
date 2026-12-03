@@ -15,13 +15,13 @@ Single reference for tailoring Harbor's **Cobalt Glaze River** (`clay-ceramics-f
 
 ### 1. Apex `/` — Cobalt Glaze River Portal
 - **Role**: Establish Harbor's unmistakable blue-and-white stoneware identity in the first viewport while routing visitors immediately to `/cv` or `art.`.
-- **Visual Gravity**: Speckled chalk kiln ground (`#F2F1EC`), high-impact Cobalt Run (`#1E3FAE`) display headline with single signature glaze-drip underline, bespoke organic cobalt glaze flow visual centerpiece (plate/artwork, never cheap wavy CSS borders), and crisp monospace telemetry coordinates (`443 SNI · 2C4G · STATIC /CV · LIVE ART.`).
+- **Visual Gravity**: Chalk kiln ground (`#F2F1EC`), high-impact Cobalt Run (`#1E3FAE`) display headline with single signature glaze-drip underline (no decorative kicker above heading), bespoke organic cobalt glaze flow visual centerpiece (high-craft raster plate, never cheap wavy CSS borders or `feTurbulence`), and crisp monospace telemetry coordinates (`443 SNI · 2C4G · STATIC /CV · LIVE ART.`).
 - **Action Hierarchy**: Primary Cobalt Run solid action (`#1E3FAE`) leads to `/cv`; outlined stoneware secondary action (`border: #1E3FAE`) leads to `art.`.
 
 ### 2. Apex `/cv` — Career-Pure Architectural Specification Sheet
 - **Role**: Let an interviewer evaluate positioning, core systems architecture, and quantified impact in under 30 seconds.
-- **Visual Gravity**: Calm kiln-shelf reading cadence (`#F2F1EC` ground, `#0B1E4D` Glassy Sapphire body ink at WCAG AAA contrast, `#1E3FAE` section headers). Borrow the reference hero's **summary stat ledger** (`THIS WEEK / LAST FIRING` cadence) to present concise engineering coordinates (e.g., `443 SNI`, `P99 < 3ms`, `0 BACKEND DEP`).
-- **Project Specimen Cards**: Crisp `4px–6px` stoneware sheets (`#FAF9F6`) with `1px solid #8EA6DD` borders and a `3px` Cobalt Run left-edge glaze stripe on focus/hover; clicking opens `ProjectModal` (`role="dialog"`) with full architecture narrative, highlights, metrics, and tech stack.
+- **Visual Gravity**: Calm kiln-shelf reading cadence (`#F2F1EC` ground, `#0B1E4D` Glassy Sapphire body ink at `14.21:1` WCAG AAA contrast, `#4A5D82` Kiln Slate secondary metadata at `5.84:1`, `#1E3FAE` section headers). Borrow the reference hero's **summary stat ledger** to present concise engineering coordinates (`443 SNI`, `P99 < 3ms`, `0 BACKEND DEP`).
+- **Project Specimen Cards**: Crisp `6px` (`rounded-md`) stoneware sheets (`#FAF9F6`) with uniform full-perimeter `1px solid #8EA6DD` border (shifting to `#1E3FAE` on hover/focus) and a leading `#D7E3F5` Drip Ghost batch chip (no one-sided left bars); clicking opens `ProjectModal` (`role="dialog"`) with full architecture narrative, highlights, metrics, and tech stack.
 
 ### 3. `art.` — Neutral-Matboard Ceramic Exhibition Gallery
 - **Role**: Let the partner's uploaded visual designs, prototypes, and illustrations command 100% of the visual focus without color distortion.
@@ -29,9 +29,9 @@ Single reference for tailoring Harbor's **Cobalt Glaze River** (`clay-ceramics-f
 - **Truthful States**:
   - *Loading*: Calm stoneware placeholder row ("正在从服务端加载公开作品…").
   - *Genuine Empty (`200 []`)*: Unglazed shelf notice ("窑架尚空 · 暂无公开作品，敬请期待").
-  - *Retryable Error (`503` / network)*: High-contrast Glassy Sapphire & oxide-alert banner (`role="alert"`) with immediate `重新加载` Cobalt Run button.
+  - *Retryable Error (`503` / network)*: High-contrast Oxide Alert banner (`#FFF1F2` + `#C8234E` border + `#9F1239` text, `role="alert"`) with immediate `重新加载` Cobalt Run button.
 
 ### 4. `space.` — Calm Kiln-Log Co-Creation Workbench
 - **Role**: Empower a non-technical designer to upload, caption, and publish works to `art.` or save private drafts in three frictionless steps.
-- **Visual Gravity**: Directly mirrors the calm studio atmosphere of the *Kiln Log* reference hero: `#F2F1EC` ground, `#FAF9F6` structured recipe cards, `#D7E3F5` Drip Ghost active tabs (`创作与管理` / owner-only `审计日志`), generous touch targets, and plain Chinese labels with zero backend jargon.
-- **Feedback Discipline**: Explicit stage numbering (`01 · 选择设计图片`, `02 · 填写作品信息`, `03 · 选择可见性与签发`), persistent form preservation on upload errors (`413` / `503`), and crisp `Glassy Sapphire` (`#0B1E4D`) vs. `Crimson Oxide` (`#9F1239`) status badges distinguishing `公开到 art.` / `仅两人私密` / failure alerts.
+- **Visual Gravity**: Directly mirrors the calm studio atmosphere of the *Kiln Log* reference hero: `#F2F1EC` ground, `#FAF9F6` structured recipe cards, `#D7E3F5` Drip Ghost active tabs (`创作与管理` / owner-only `审计日志`), generous touch targets, `#4A5D82` Kiln Slate input borders & placeholders, and plain Chinese labels with zero backend jargon.
+- **Feedback Discipline**: Explicit stage numbering (`01 · 选择设计图片`, `02 · 填写作品信息`, `03 · 选择可见性与签发`), persistent form preservation on upload errors (`413` / `503`), and crisp `Glassy Sapphire` (`#0B1E4D`) vs. `Oxide Alert` (`#9F1239`) status badges distinguishing `公开到 art.` / `仅两人私密` / failure alerts.

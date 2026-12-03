@@ -19,8 +19,9 @@ Always read `PRODUCT.md`, `DESIGN.md`, and [references/subdomain-personas.md](re
 
 ## Locked Visual World: Cobalt Glaze River (窑棚钴蓝流釉)
 
-- **Reference World**: `clay-ceramics-fracture-glaze-river-shelf` (chalk-white stoneware kiln shelf `#F2F1EC` meeting luminous kiln-fired cobalt oxide `#1E3FAE`, thin cobalt wash `#8EA6DD`, deep vitrified sapphire ink `#0B1E4D`, and pale drip-ghost wash `#D7E3F5`).
-- **Tailwind v4 `@theme` Single Source of Truth**: Define all semantic color, typography, radius, and motion tokens inside `web/src/styles/index.css` using Tailwind CSS v4 `@theme` / CSS custom properties (`--color-shelf`, `--color-ash`, `--color-grog`, `--color-cobalt-run`, `--color-thin-flow`, `--color-glassy-sapphire`, `--color-drip-ghost`, `--color-ceramic-paper`). Never scatter hardcoded generic Tailwind `slate-*` / `sky-*` / `stone-*` hexes across feature components.
+- **Reference World**: `clay-ceramics-fracture-glaze-river-shelf` (chalk-white stoneware kiln shelf `#F2F1EC` meeting luminous kiln-fired cobalt oxide `#1E3FAE`, thin cobalt wash `#8EA6DD`, deep vitrified sapphire ink `#0B1E4D`, WCAG-AA muted slate `#4A5D82`, and pale drip-ghost wash `#D7E3F5`).
+- **Tailwind v4 `@theme` Single Source of Truth**: Define all semantic color, typography, radius (`--radius-sm: 4px`, `--radius-md: 6px`, `--radius-lg: 8px`), and motion tokens inside `web/src/styles/index.css` using Tailwind CSS v4 `@theme` (`--color-shelf`, `--color-ceramic-paper`, `--color-ash`, `--color-grog`, `--color-kiln-slate`, `--color-cobalt-run`, `--color-thin-flow`, `--color-glassy-sapphire`, `--color-drip-ghost`, `--color-oxide-alert`, `--color-oxide-border`, `--color-oxide-alert-bg`). Never scatter hardcoded generic Tailwind `slate-*` / `sky-*` / `stone-*` hexes across feature components.
+- **Craft Floor Bans**: Never place a one-sided accent bar down a rounded box (`side-tab`), never stack decorative kicker/eyebrow labels above headings, never use `Grog (#A7A39A)` for readable text/placeholders/input borders, and self-host display/mono faces (`Barlow Condensed`, `JetBrains Mono`) via `.agents/skills/impeccable/scripts/impeccable font-fetch` rather than falling back to system display fonts.
 - **Owned Headless Primitives**: Build interactive overlays, dialogs, tabs, and actions strictly on `web/src/shared/ui/{button,dialog,tabs}.tsx` (Radix-backed, keyboard-accessible, `prefers-reduced-motion` compliant).
 
 ## Non-Negotiable Subdomain Guardrails
@@ -34,9 +35,9 @@ Always read `PRODUCT.md`, `DESIGN.md`, and [references/subdomain-personas.md](re
 
 1. **Context & Floor**: Read `PRODUCT.md`, `DESIGN.md`, and `.agents/skills/impeccable/reference/craft-floor.md` immediately before any UI code edit.
 2. **Surface Implementation**: Translate approved visual tokens into `web/src/styles/index.css`, `web/src/shared/ui/*`, and `web/src/features/*` while keeping every M2 functional & isolation test green.
-3. **Deterministic Anti-Slop Scan**: After UI changes, run the Impeccable detector against both source files and built/served pages:
+3. **Deterministic Anti-Slop Scan**: After UI changes, run the local Impeccable launcher against both source files and built/served pages (use `.cmd` on Windows PowerShell):
    ```bash
-   npx impeccable detect --json web/src/
+   .agents/skills/impeccable/scripts/impeccable detect --json web/src/
    ```
-   Resolve every unwaived high-severity finding (contrast, AI-slop tells, motion violations, layout defects) before requesting review.
+   Resolve every unwaived high-severity finding (contrast, `side-tab`, AI-slop tells, motion violations, layout defects) before requesting review.
 4. **Full Repo Verification**: Confirm `npm --prefix web run typecheck && npm --prefix web test && npm --prefix web run build` plus `python scripts/check_repo_hygiene.py --all && python scripts/check_repo_structure.py --all` exit `0`.

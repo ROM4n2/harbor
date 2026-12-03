@@ -11,34 +11,35 @@
 
 Harbor 彻底告别旧版 `slate-950` + `sky-400` 暗黑开发站模板以及常见圆角方框卡片墙，建立统一而克制的 **蓝白素陶窑棚（Cobalt Glaze River）** 视觉世界：
 
-- **材质基调**：以带细微熟料颗粒感的白垩素陶窑板（`#F2F1EC`）为底，以高温窑变钴蓝（`#1E3FAE`）与深琉璃蓝（`#0B1E4D`）取代纯黑 `#000000`，让全站从字标、标尺到按钮均源于同一支蓝白釉料体系。
-- **有机与秩序的张力**：用高工艺有机钴蓝流釉视觉焦点（高保真光栅釉面图版或精细釉流主视觉，绝不使用廉价锯齿 CSS 波浪）打破死板矩形感；同时用严整的等宽窑录坐标（`443 SNI`、`P99 < 3ms`、`2C4G`、`STATIC / LIVE`）保持资深工程师的精确克制。
-- **单滴克制法则（Single-Drip Restraint）**：标志性的单滴流釉收尾细节每屏至多出现一次（品牌横线或主行动状态），绝不泛滥铺满每个小元件。
+- **材质基调**：以白垩素陶窑板（`#F2F1EC`）为底，以高温窑变钴蓝（`#1E3FAE`）与深琉璃蓝（`#0B1E4D`）取代纯黑 `#000000`，次级说明与输入框描边采用经过 WCAG AA 校验的窑石蓝灰（`Kiln Slate #4A5D82`），让全站从字标、标尺到按钮均源于同一支蓝白釉料体系。
+- **有机与秩序的张力**：用高工艺有机钴蓝流釉视觉焦点（高保真光栅釉面图版或精细釉流主视觉，严禁使用廉价锯齿 CSS 波浪或 `feTurbulence` 噪点）打破死板矩形感；同时用严整的等宽窑录坐标（`443 SNI`、`P99 < 3ms`、`2C4G`、`STATIC / LIVE`）保持资深工程师的精确克制。
+- **单滴克制与无侧边条铁律**：标志性的单滴流釉收尾细节每屏至多出现一次（品牌横线或主行动状态）；所有圆角卡片均采用全周等宽细边框（`1px solid`）+ 顶部窑签，**严禁**在圆角卡片单侧加粗竖条（遵守 Impeccable `side-tab` 禁令），亦**严禁**在标题上方堆叠装饰性 eyebrow/kicker 小字。
 
 ---
 
 ## 2. 色彩系统与 Tailwind v4 `@theme` 契约
 
-所有颜色均严格取样自 Impeccable 官方 Quality Bar 参考板（`clay-ceramics-fracture-glaze-river-shelf`），M4 将在 `web/src/styles/index.css` 中通过 Tailwind CSS v4 `@theme` 单点声明，禁止组件硬编码旧 `slate-*` / `stone-*` 色值：
+所有颜色均严格取样自 Impeccable 官方 Quality Bar 参考板并完成 WCAG 2.1 对比度机械校验，M4 将在 `web/src/styles/index.css` 中通过 Tailwind CSS v4 `@theme` 单点声明（并同步定制 `::selection`、`caret-color`、`:focus-visible` 与 `text-underline-offset`）：
 
-| 语义 Token | CSS 变量 | 色值 | 职责与对比度守卫 |
+| 语义 Token | CSS 变量 | 色值 | 职责与 WCAG 2.1 对比度 |
 |---|---|---|---|
-| **Shelf（窑板底面）** | `--color-shelf` | `#F2F1EC` | 全站默认背景画布（叠极轻熟料颗粒质感） |
+| **Shelf（窑板底面）** | `--color-shelf` | `#F2F1EC` | 全站默认背景画布 |
 | **Ceramic Paper（素陶展纸）** | `--color-ceramic-paper` | `#FAF9F6` | 标本卡片底面、弹窗面、`art.` 作品中性无偏色卡纸 |
-| **Ash（窑灰）** | `--color-ash` | `#D8D5CE` | 静态分隔线、表格线、未激活容器边框 |
-| **Grog（熟料灰）** | `--color-grog` | `#A7A39A` | 次要说明文字、输入框默认描边、颗粒点缀 |
-| **Cobalt Run（流釉钴蓝）** | `--color-cobalt-run` | `#1E3FAE` | 大标题字墨、主按钮填充、激活标本左侧 `3px` 釉条、签名下划线 |
-| **Thin Flow（浅釉蓝）** | `--color-thin-flow` | `#8EA6DD` | 标本卡片悬停描边、次级强调边框、顶部导览细线 |
-| **Glassy Sapphire（琉璃深蓝）** | `--color-glassy-sapphire` | `#0B1E4D` | 正文主文字（在 `#F2F1EC` 上对比度 > 13:1，远超 WCAG AAA）、主按钮按下态、关键状态标 |
-| **Drip Ghost（淡釉印蓝）** | `--color-drip-ghost` | `#D7E3F5` | 激活 Tab 底色、次按钮悬停/激活底色、输入框聚焦外环 |
-| **Oxide Alert / Wash（氧化红警）** | `--color-oxide-alert` / `--color-oxide-alert-bg` | `#9F1239` / `#FFF1F2` | 仅限真实错误告警（`art.` 503 重试横幅、`space.` 429 倒计时/413 上传错误）与删除按钮 |
+| **Ash（窑灰）** | `--color-ash` | `#D8D5CE` | 静态分隔线、表格线、非交互容器细框 |
+| **Grog（熟料灰）** | `--color-grog` | `#A7A39A` | 仅限装饰性陶粒点缀与非交互淡线，**严禁**用于可读文字、占位符或输入框边框 |
+| **Kiln Slate（窑石蓝灰）** | `--color-kiln-slate` | `#4A5D82` | 次要说明文字、输入框占位符与默认描边（在 `#F2F1EC` 上 `5.84:1`，在 `#FAF9F6` 上 `6.27:1`，通过 AA） |
+| **Cobalt Run（流釉钴蓝）** | `--color-cobalt-run` | `#1E3FAE` | 大标题字墨、主按钮填充、激活全周边框、签名下划线（在 `#F2F1EC` 上 `7.81:1`，反白 `8.39:1`） |
+| **Thin Flow（浅釉蓝）** | `--color-thin-flow` | `#8EA6DD` | 重点标本静止边框、顶部导览细线、浅釉装饰线 |
+| **Glassy Sapphire（琉璃深蓝）** | `--color-glassy-sapphire` | `#0B1E4D` | 正文主文字、弹窗标题、主按钮按下态（在 `#F2F1EC` 上 `14.21:1`，在 `#FAF9F6` 上 `15.26:1`，AAA） |
+| **Drip Ghost（淡釉印蓝）** | `--color-drip-ghost` | `#D7E3F5` | 激活 Tab 底色、次按钮悬停/激活底色、标本批次标签底色（配 `#0B1E4D` `12.39:1`） |
+| **Oxide Alert / Border / Bg（氧化红警）** | `--color-oxide-alert` / `--color-oxide-border` / `--color-oxide-alert-bg` | `#9F1239` / `#C8234E` / `#FFF1F2` | 仅限真实错误告警（`art.` 503 重试、`space.` 429/413 错误）与删除控件（文字 `7.30:1`、边框 `5.02:1`） |
 
 ---
 
 ## 3. 排版字阶与中英混排规范
 
-- **Display 展示体**：`"Barlow Condensed", "Oswald", "Noto Sans SC", "PingFang SC", sans-serif` — 英文/数字呈高挑窑印海报感，中文主标题使用 `700` 字重紧致行高（`1.06`），设色为 `Cobalt Run (#1E3FAE)`。
-- **Body 正文体**：`"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif` — 正文 `15px`（`0.9375rem`）、行高 `1.72`、单行宽度上限 `65ch`，设色为 `Glassy Sapphire (#0B1E4D)`。
+- **Display 展示体**：`"Barlow Condensed", "Oswald", "Noto Sans SC", "PingFang SC", sans-serif` — M4 将通过 `.agents/skills/impeccable/scripts/impeccable font-fetch` 自托管 `Barlow Condensed` 与 `JetBrains Mono` 字体，杜绝退回系统默认展示体；中文主标题使用 `700` 字重紧致行高（`1.06`），设色 `Cobalt Run (#1E3FAE)`。
+- **Body 正文体**：`"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif` — 正文 `15px`（`0.9375rem`）、行高 `1.72`、单行宽度上限 `65ch`，设色 `Glassy Sapphire (#0B1E4D)`。
 - **Mono 窑录坐标体**：`"JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace`（强制 `font-variant-numeric: tabular-nums`）— 用于路由坐标（`/cv`、`art.`）、项目指标（`P99 < 3ms`、`-60%`）、文件体积、年份与审计日志时间戳。
 
 ---
@@ -46,9 +47,9 @@ Harbor 彻底告别旧版 `slate-950` + `sky-400` 暗黑开发站模板以及常
 ## 4. 空间节律、圆角、层次与动效克制
 
 - **8px 基础节律**：组件内边距 `16px / 20px / 24px`，区块间距 `32px / 56px`；标题上方留白始终大于下方留白。
-- **克制器物圆角**：主按钮、输入框、Tab、标本卡片统一 `6px`（`rounded-md`），弹窗 `8px`，彻底摒弃浮夸 `24px` 泡沫卡片；分类筛选保持紧凑药丸或 `4px` 窑签。
-- **默认扁平（Flat-By-Default）**：静止卡片零模糊阴影，仅靠 `#F2F1EC -> #FAF9F6` 材质明度差、`1px` 细框与 `3px` 左侧钴蓝釉条建立层次；仅 Radix `Dialog` 弹层使用冷琉璃遮罩 `rgba(11, 30, 77, 0.52)` 与克制悬浮投影。
-- **动效约束**：状态过渡统一 `150ms cubic-bezier(0.2, 0, 0, 1)`，仅作用于 `color` / `background-color` / `border-color` / `transform`（严禁触发 layout 回流动画）；全局声明 `@media (prefers-reduced-motion: reduce)` 将一切位移与过渡归零为即时切换。
+- **与 Tailwind v4 对齐的圆角标尺**：`rounded-sm` = `4px`（窑签/状态徽章）、`rounded-md` = `6px`（按钮、输入框、Tab、标本卡片）、`rounded-lg` = `8px`（弹窗面板）、`rounded-pill` = `9999px`（分类筛选控制），彻底摒弃浮夸 `24px` 泡沫卡片。
+- **默认扁平（Flat-By-Default）**：静止卡片零模糊阴影，靠 `#F2F1EC -> #FAF9F6` 材质明度差、全周 `1px` 细框（`#D8D5CE` / `#8EA6DD` -> 悬停 `#1E3FAE`）与 `#D7E3F5` 淡釉窑签建立清晰层次；仅 Radix `Dialog` 弹层使用冷琉璃遮罩 `rgba(11, 30, 77, 0.52)` 与克制悬浮投影。
+- **动效约束**：状态过渡统一 `150ms cubic-bezier(0.2, 0, 0, 1)`，仅作用于 `color` / `background-color` / `border-color` / `transform`；全局声明 `@media (prefers-reduced-motion: reduce)` 将一切位移与过渡归零为即时切换。
 
 ---
 
@@ -57,8 +58,8 @@ Harbor 彻底告别旧版 `slate-950` + `sky-400` 暗黑开发站模板以及常
 ### 5.1 Apex `/` — Harbor 港湾统一门户（Mode: Persuade）
 - **首屏架构**：
   1. **顶部坐标栏**：半透明 `#F2F1EC` 底 + `1px solid #8EA6DD` 底线，左侧 `HARBOR · 港湾`（带单滴钴蓝收尾标线）与 `my小宇.world`，右侧直达 `/cv` 与 `art.`。
-  2. **主体首屏**：左侧大尺度 Cobalt Run 定位标题 + 精炼说明 + 主行动按钮（`进入求职简历 / CV` `#1E3FAE` 实心）与次行动按钮（`访问 art. 公开画廊` 描边）；右侧为窑录式实时规格摘要框（`443 SNI` / `STATIC /CV` / `LIVE WEBP ART.`）与有机钴蓝流釉主视觉图版（M4 优先通过高工艺光栅釉流图版落地，如无外部生图则采用高精度分层陶瓷纹理图版，绝不用粗糙色块敷衍）。
-  3. **首屏下方双域标本行**：非对称排布两块素陶标本带（主带 `01 /CV 工程师简历与架构复盘`，次带 `02 ART. 公开设计画廊`），清晰交代静态零故障与实时 WebP 两大边界。
+  2. **主体首屏**：左侧大尺度 Cobalt Run 定位标题（无冗余 eyebrow 小字）+ 精炼说明 + 主行动按钮（`进入求职简历 / CV` `#1E3FAE` 实心）与次行动按钮（`访问 art. 公开画廊` 描边）；右侧为窑录式实时规格摘要框（`443 SNI` / `STATIC /CV` / `LIVE WEBP ART.`）与有机钴蓝流釉主视觉图版（M4 落地高工艺陶瓷流釉光栅图版，严禁粗糙 SVG 涂鸦）。
+  3. **首屏下方双域标本行**：非对称排布两块素陶标本带（主带 `工程师简历与架构复盘 /cv`，次带 `Harbor Studio 公开画廊 art.`），清晰交代静态零故障与实时 WebP 两大边界。
 - **硬边界**：纯静态构建，零后端 API 请求；不暴露任何 `space.` 私有入口。
 
 ### 5.2 Apex `/cv` — 工程师求职简历与架构复盘（Mode: Read + Persuade）
@@ -66,7 +67,7 @@ Harbor 彻底告别旧版 `slate-950` + `sky-400` 暗黑开发站模板以及常
 - **布局蓝图**：
   1. **简洁顶栏**：品牌名链接回 `/`，右侧仅保留页内锚点（`核心项目`、`技术栈`、`联系方式`）。
   2. **定位与指标摘要区**：左栏展示 `profile.headline`、`profile.summary` 与目标岗位窑签；右栏以窑录统计卡呈列三组高频工程坐标（`Nginx 443 SNI`、`Go + PG + Redis`、`静态零后端依赖`）。
-  3. **核心工程项目区**：采用主次分明的非对称素陶标本布局——旗舰项目（Harbor 平台）占更宽视觉权重，其余项目并列排布；每张标本卡左侧带 `3px` Cobalt Run 釉条，顶部等宽字体呈现角色与周期，底部 1 键触发无障碍 Radix `ProjectModal`（`role="dialog"`）查看完整系统架构、工程难点与量化指标。
+  3. **核心工程项目区**：采用主次分明的非对称素陶标本布局——旗舰项目（Harbor 平台）占更宽视觉权重，其余项目并列排布；每张标本卡使用全周 `1px` 细框配顶部等宽角色/周期与 `#D7E3F5` 状态窑签（无单侧竖条），底部 1 键触发无障碍 Radix `ProjectModal`（`role="dialog"`）查看完整系统架构、工程难点与量化指标。
   4. **技术能力矩阵与联系条**：三栏清朗素陶规格表 + 底部联系条（当前占位链接 `github.com/harbor-owner` 将在 M4 交付前由仓库主人提供真实链接替换，绝不伪造）。
 
 ### 5.3 `art.` — Harbor Studio 公开设计作品集（Mode: Experience）
@@ -75,14 +76,14 @@ Harbor 彻底告别旧版 `slate-950` + `sky-400` 暗黑开发站模板以及常
 - **四态显性设计**：
   1. **加载态**：素陶骨架占位条与「正在从服务端加载公开作品…」提示。
   2. **真实空态（`200 []`）**：诚实的未施釉窑架卡片提示「暂无公开作品，敬请期待」（无红框告警）。
-  3. **可重试错误态（`503` / 网络失败）**：`role="alert"` 氧化红边框告警条（`#FFF1F2` + `#9F1239`），展示可读中文错误并附 `#1E3FAE` `重新加载` 按钮。
-  4. **作品陈列态**：紧凑分类筛选条（激活态为 `#D7E3F5` Drip Ghost 底 + `#1E3FAE` 边框，若刷新后原分类消失自动回退 `全部`）+ 呼吸感 `1/2/3` 列作品展墙 + 点击进入无障碍 `ArtworkLightbox`。
+  3. **可重试错误态（`503` / 网络失败）**：`role="alert"` 氧化红边框告警条（`#FFF1F2` + `#C8234E` 边框 + `#9F1239` 文字），展示可读中文错误并附 `#1E3FAE` `重新加载` 按钮。
+  4. **作品陈列态**：紧凑分类筛选条（激活态为 `#D7E3F5` Drip Ghost 底 + `#1E3FAE` 全周细框，若刷新后原分类消失自动回退 `全部`）+ 呼吸感 `1/2/3` 列作品展墙 + 点击进入无障碍 `ArtworkLightbox`。
 
 ### 5.4 `space.` — 伴侣共创工作台（Mode: Operate）
 - **零门槛非技术交互体验**：参照 *Kiln Log* 参考图明朗克制的实验室工作台节奏，全程使用直观中文指引与宽裕点击热区：
   1. **白名单登录页（`LoginPanel`）**：居中素陶卡片，顶部标注「白名单私有入口」，无任何注册/申请入口；触发 `429` 时以氧化红告警条展示精确 `Retry-After` 倒计时并禁用提交按钮。
   2. **工作台顶栏与 Radix `Tabs`**：显示当前用户与角色，使用 Owned Radix `Tabs`（`创作与管理`；仅 `owner` 可见 `审计日志`）配合 `#D7E3F5` 激活态，以及 `退出登录` / `全端下线`（退出或 `401` 失效时彻底清空私有 TanStack Query 缓存并复位至 `studio` 标签页）。
-  3. **三步上传发布区（`PublishArtworkForm`）**：以 `01 · 选择设计图片`（虚线浅釉蓝拖拽区，按 `/api/v1/meta/limits` 校验）-> `02 · 填写作品信息` -> `03 · 选择可见性与签发`（`仅两人私密可见` / `公开到 art.`）清晰分层；请求失败（`413` / `503`）时保留已填内容供直接重试。
+  3. **三步上传发布区（`PublishArtworkForm`）**：以 `01 · 选择设计图片`（`#4A5D82` 虚线拖拽区，按 `/api/v1/meta/limits` 校验）-> `02 · 填写作品信息` -> `03 · 选择可见性与签发`（`仅两人私密可见` / `公开到 art.`）清晰分层；请求失败（`413` / `503`）时保留已填内容供直接重试。
   4. **作品管理架与审计表**：展示 `全部 / 公开 / 私密` 绝对统计与筛选按钮；每张 `ArtworkEditorCard` 支持预览、可见性切换、行内编辑与删除；`owner` 在 `审计日志` 标签页以等宽表格浏览操作记录并支持手动刷新。
 
 ---
