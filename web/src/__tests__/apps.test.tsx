@@ -11,17 +11,40 @@ afterEach(() => {
 });
 
 describe('ApexApp (Portal / and Career /cv)', () => {
-  it('renders navigation portal at / linking to /cv and art., and navigates to pure /cv resume', () => {
+  it('renders static architectural portal at / with 3-point linked berths, low-key SPACE., zero fetch calls, and navigates to /cv', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { container } = render(<ApexApp initialEntries={['/']} />);
 
-    const cvLink = screen.getByRole('link', { name: /进入求职简历/i });
-    expect(cvLink.getAttribute('href')).toBe('/cv');
+    expect(fetchSpy).not.toHaveBeenCalled();
 
-    const artLink = screen.getByRole('link', { name: /访问 art\. 作品集/i });
-    expect(artLink.getAttribute('href')).toMatch(/^https:\/\/art\./);
-    expect(container.querySelectorAll('a[href*="space."]').length).toBe(0);
+    const cvDockLink = screen.getByRole('link', { name: /BERTH 01 — 工程与架构/i });
+    expect(cvDockLink.getAttribute('href')).toBe('/cv');
 
-    fireEvent.click(cvLink);
+    const artDockLink = screen.getByRole('link', { name: /BERTH 02 — 视觉作品集/i });
+    expect(artDockLink.getAttribute('href')).toMatch(/^https:\/\/art\./);
+
+    // Low-key SPACE. corner badge is allowed ONLY on Apex `/` (D2)
+    const spaceLinks = container.querySelectorAll('a[href*="space."]');
+    expect(spaceLinks.length).toBeGreaterThanOrEqual(1);
+
+    // Zero AI mockup watermarks
+    expect(screen.queryByText(/\bSOTM\b/i)).toBeNull();
+    expect(screen.queryByText(/Awwwards/i)).toBeNull();
+
+    // 3-point linkage: focusing or hovering berth dock activates unified berth state
+    const stageRoot = container.querySelector('[data-portal-root="true"]');
+    expect(stageRoot).not.toBeNull();
+    fireEvent.focus(cvDockLink);
+    expect(stageRoot?.getAttribute('data-active-berth')).toBe('cv');
+    fireEvent.blur(cvDockLink);
+    expect(stageRoot?.getAttribute('data-active-berth')).toBe('');
+
+    fireEvent.mouseEnter(artDockLink);
+    expect(stageRoot?.getAttribute('data-active-berth')).toBe('art');
+    fireEvent.mouseLeave(artDockLink);
+    expect(stageRoot?.getAttribute('data-active-berth')).toBe('');
+
+    fireEvent.click(cvDockLink);
 
     expect(screen.getByText(profile.name)).toBeTruthy();
     expect(screen.getByText(profile.headline)).toBeTruthy();
@@ -55,7 +78,7 @@ describe('ApexApp (Portal / and Career /cv)', () => {
 
   it('falls back unknown apex routes to PortalPage', () => {
     render(<ApexApp initialEntries={['/non-existent-route']} />);
-    expect(screen.getByRole('link', { name: /进入求职简历/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /BERTH 01 — 工程与架构/i })).toBeTruthy();
   });
 });
 
