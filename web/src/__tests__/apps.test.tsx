@@ -51,22 +51,34 @@ describe('ApexApp (Portal / and Career /cv)', () => {
     expect(screen.getByText(projects[0].title)).toBeTruthy();
   });
 
-  it('renders pure career resume at /cv with accessible ProjectModal and zero space. or private/game links', () => {
+  it('renders pure career command bridge at /cv with 3 console bays, 0-deg drawer, PDF print, zero fetch and zero space. links', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
     const { container } = render(<ApexApp initialEntries={['/cv']} />);
 
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.getByText(profile.name)).toBeTruthy();
-    expect(screen.getByText(projects[0].title)).toBeTruthy();
+    expect(screen.getAllByText(projects[0].title).length).toBeGreaterThanOrEqual(1);
 
+    // 100% career-pure isolation
     const spaceLinks = container.querySelectorAll('a[href*="space."]');
     expect(spaceLinks.length).toBe(0);
     expect(screen.queryByText(/私密草稿/)).toBeNull();
     expect(screen.queryByText(/旅行青蛙/)).toBeNull();
     expect(screen.queryByText(/_private_media/)).toBeNull();
 
-    const detailButton = screen.getByRole('button', {
-      name: new RegExp(`查看架构细节.*${projects[0].title}|${projects[0].title}`, 'i'),
-    });
-    fireEvent.click(detailButton);
+    // 3 console bays mapped to real projects[0..2]
+    const bay1 = container.querySelector('button[data-console-bay="p01"]') as HTMLButtonElement | null;
+    const bay2 = container.querySelector('button[data-console-bay="p02"]') as HTMLButtonElement | null;
+    const bay3 = container.querySelector('button[data-console-bay="p03"]') as HTMLButtonElement | null;
+    expect(bay1).not.toBeNull();
+    expect(bay2).not.toBeNull();
+    expect(bay3).not.toBeNull();
+
+    // Hover/focus updates active console bay callout; click opens 0-deg drawer
+    fireEvent.focus(bay2!);
+    expect(container.querySelector('[data-active-bay="p02"]')).not.toBeNull();
+    fireEvent.click(bay1!);
 
     const dialog = screen.getByRole('dialog');
     expect(dialog).toBeTruthy();
@@ -74,6 +86,11 @@ describe('ApexApp (Portal / and Career /cv)', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
+
+    // PDF export triggers window.print()
+    const pdfButton = screen.getByRole('button', { name: /下载 PDF/i });
+    fireEvent.click(pdfButton);
+    expect(printSpy).toHaveBeenCalledTimes(1);
   });
 
   it('falls back unknown apex routes to PortalPage', () => {
