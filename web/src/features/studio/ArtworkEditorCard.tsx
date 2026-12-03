@@ -54,13 +54,13 @@ export function ArtworkEditorCard({
   };
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-md border border-ash bg-ceramic-paper transition-colors duration-150 hover:border-cobalt-run">
+    <article className="flex flex-col rounded-none border border-neutral-300 bg-pure-mat transition-colors duration-150 hover:border-ink-black">
       <button
         type="button"
         onClick={() => onPreview(artwork)}
-        className="block border-b border-ash bg-ceramic-paper p-2.5 text-left"
+        className="block border-b border-neutral-200 bg-pure-mat p-3 text-left"
       >
-        <div className="aspect-[4/3] overflow-hidden rounded-sm border border-ash bg-ceramic-paper">
+        <div className="aspect-[4/3] overflow-hidden border border-neutral-200 bg-neutral-100">
           <img
             src={artwork.thumbUrl ?? artwork.coverUrl}
             alt={artwork.title}
@@ -118,18 +118,18 @@ export function ArtworkEditorCard({
           </div>
         ) : (
           <div className="space-y-2">
-            <h3 className="text-base font-semibold leading-snug text-glassy-sapphire">
+            <h3 className="text-base font-semibold leading-snug text-ink-black">
               {artwork.title}
             </h3>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-xs font-medium text-kiln-slate">
+              <span className="font-mono text-xs font-medium text-neutral-600">
                 {artwork.category} · {artwork.year}
               </span>
               <span
                 className={
                   artwork.visibility === 'public'
-                    ? 'inline-flex items-center gap-1 rounded-sm border border-thin-flow bg-drip-ghost px-2 py-0.5 font-mono text-xs font-semibold text-glassy-sapphire'
-                    : 'inline-flex items-center gap-1 rounded-sm border border-ash bg-shelf px-2 py-0.5 font-mono text-xs font-medium text-kiln-slate'
+                    ? 'inline-flex items-center gap-1 rounded-none border border-cobalt-run bg-drip-ghost px-2 py-0.5 font-mono text-xs font-semibold text-glassy-sapphire'
+                    : 'inline-flex items-center gap-1 rounded-none border border-neutral-300 bg-neutral-100 px-2 py-0.5 font-mono text-xs font-medium text-neutral-700'
                 }
               >
                 {artwork.visibility === 'public' ? (
@@ -143,7 +143,7 @@ export function ArtworkEditorCard({
                 )}
               </span>
             </div>
-            <p className="line-clamp-2 text-sm leading-relaxed text-kiln-slate">
+            <p className="line-clamp-2 text-sm leading-relaxed text-neutral-600">
               {artwork.description}
             </p>
             {artwork.tags.length > 0 && (
@@ -151,7 +151,7 @@ export function ArtworkEditorCard({
                 {artwork.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-sm border border-ash bg-shelf px-2 py-0.5 font-mono text-xs text-kiln-slate"
+                    className="rounded-none border border-neutral-300 bg-neutral-50 px-2 py-0.5 font-mono text-xs text-neutral-600"
                   >
                     {tag}
                   </span>
@@ -161,7 +161,7 @@ export function ArtworkEditorCard({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-ash pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-200 pt-3">
           <Button
             variant="outline"
             size="sm"

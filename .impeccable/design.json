@@ -1,179 +1,31 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T12:18:00+08:00",
-  "title": "Design System: Harbor · Cobalt Glaze River",
+  "generatedAt": "2026-12-04T01:30:00+08:00",
+  "title": "Design System: Harbor · Architectural Plate System",
   "seededFrom": {
-    "worldId": "clay-ceramics-fracture-glaze-river-shelf",
-    "seedRef": "seed:de4d6261e39f6186"
+    "worldId": "harbor-architectural-plate-0px",
+    "seedRef": "docs/specs/2026-12-03-harbor-redesign-spec.md"
   },
   "extensions": {
     "colorMeta": {
-      "shelf": {
-        "role": "neutral",
-        "displayName": "Kiln Shelf",
-        "canonical": "#F2F1EC",
-        "tonalRamp": ["#1C1B18", "#3B3933", "#646158", "#8E8A7F", "#B5B1A6", "#D8D5CE", "#EAE8E1", "#F2F1EC"]
-      },
-      "ceramic-paper": {
-        "role": "neutral",
-        "displayName": "Ceramic Paper",
-        "canonical": "#FAF9F6",
-        "tonalRamp": ["#201F1C", "#42403A", "#6D6A61", "#9A968B", "#C2BEB4", "#E2DFD8", "#F2F0EB", "#FAF9F6"]
-      },
-      "ash": {
-        "role": "neutral",
-        "displayName": "Kiln Ash",
-        "canonical": "#D8D5CE",
-        "tonalRamp": ["#23221F", "#45433E", "#6B6860", "#918E85", "#B5B1A8", "#D8D5CE", "#E9E7E2", "#F5F4F0"]
-      },
-      "grog": {
-        "role": "neutral",
-        "displayName": "Raw Clay Grog",
-        "canonical": "#A7A39A",
-        "tonalRamp": ["#21201D", "#3F3D38", "#615E57", "#858178", "#A7A39A", "#C4C0B8", "#DFDCD6", "#F2F1EC"]
-      },
-      "kiln-slate": {
-        "role": "secondary",
-        "displayName": "Kiln Slate",
-        "canonical": "#4A5D82",
-        "tonalRamp": ["#111929", "#1E2B45", "#2F4163", "#4A5D82", "#6A7DA3", "#8FA1C4", "#B8C6DF", "#E2E9F5"]
-      },
-      "cobalt-run": {
-        "role": "primary",
-        "displayName": "Cobalt Run",
-        "canonical": "#1E3FAE",
-        "tonalRamp": ["#071338", "#0B1E4D", "#122B78", "#1E3FAE", "#3B5FCC", "#6A88DF", "#A4B9EC", "#D7E3F5"]
-      },
-      "glassy-sapphire": {
-        "role": "primary",
-        "displayName": "Glassy Sapphire",
-        "canonical": "#0B1E4D",
-        "tonalRamp": ["#050E26", "#0B1E4D", "#14306E", "#224694", "#4568B5", "#7693CE", "#AEC2E7", "#DCE6F8"]
-      },
-      "thin-flow": {
-        "role": "secondary",
-        "displayName": "Thin Flow",
-        "canonical": "#8EA6DD",
-        "tonalRamp": ["#15213D", "#253966", "#395591", "#5372B8", "#718FD0", "#8EA6DD", "#BACAEF", "#E3EBFA"]
-      },
-      "drip-ghost": {
-        "role": "secondary",
-        "displayName": "Drip Ghost",
-        "canonical": "#D7E3F5",
-        "tonalRamp": ["#1A2433", "#2D3E57", "#465F82", "#6582AB", "#8BA6CC", "#B2C7E4", "#D7E3F5", "#EEF4FC"]
-      },
-      "oxide-alert": {
-        "role": "tertiary",
-        "displayName": "Oxide Alert",
-        "canonical": "#9F1239",
-        "tonalRamp": ["#3B0514", "#660A23", "#9F1239", "#C8234E", "#E35478", "#F28AA4", "#FBC4D2", "#FFF1F2"]
-      },
-      "oxide-border": {
-        "role": "tertiary",
-        "displayName": "Oxide Border",
-        "canonical": "#C8234E",
-        "tonalRamp": ["#450718", "#750D2A", "#9F1239", "#C8234E", "#E04A70", "#F0839F", "#FABCC9", "#FFF1F2"]
-      },
-      "oxide-alert-bg": {
-        "role": "tertiary",
-        "displayName": "Oxide Alert Wash",
-        "canonical": "#FFF1F2",
-        "tonalRamp": ["#590A1F", "#871030", "#B51B44", "#DB446B", "#EE7D99", "#F7B5C5", "#FCDCE3", "#FFF1F2"]
-      }
+      "cobalt-run": { "role": "primary", "displayName": "Cobalt Run", "canonical": "#1E3FAE" },
+      "glassy-sapphire": { "role": "primary", "displayName": "Glassy Sapphire", "canonical": "#0B1E4D" },
+      "gallery-void": { "role": "neutral", "displayName": "Gallery Void", "canonical": "#0E0E10" },
+      "lightbox-bg": { "role": "neutral", "displayName": "Lightbox Neutral", "canonical": "#121212" },
+      "concrete-base": { "role": "neutral", "displayName": "Concrete Base", "canonical": "#1A1A1A" },
+      "pure-mat": { "role": "neutral", "displayName": "Pure Archival Mat", "canonical": "#FFFFFF" },
+      "ink-black": { "role": "neutral", "displayName": "Ink Black", "canonical": "#0A0A0C" },
+      "shelf": { "role": "neutral", "displayName": "Resume Shelf", "canonical": "#F2F1EC" },
+      "ceramic-paper": { "role": "neutral", "displayName": "Resume Paper", "canonical": "#FAF9F6" }
     },
-    "typographyMeta": {
-      "display": { "displayName": "Display · Kiln", "purpose": "Portal hero thesis and primary brand headlines." },
-      "headline": { "displayName": "Headline", "purpose": "Section anchors across /cv, art., and space." },
-      "title": { "displayName": "Title", "purpose": "Project specimen titles, artwork titles, and dialog headers." },
-      "body": { "displayName": "Body · Shelf", "purpose": "Sustained Chinese and English technical reading." },
-      "label": { "displayName": "Mono · Recipe", "purpose": "Tabular metrics, route coordinates, batch codes, and audit entries." }
-    },
-    "shadows": [
-      { "name": "modal-plate", "value": "0 18px 40px -16px rgba(11, 30, 77, 0.22)", "purpose": "Elevated Radix Dialog overlays only." }
-    ],
     "motion": [
-      { "name": "ease-kiln", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "Crisp 150ms state transitions for buttons, tabs, and specimen focus." },
-      { "name": "reduced-motion", "value": "0ms instant swap under prefers-reduced-motion: reduce", "purpose": "Accessibility guarantee across all animations." }
-    ],
-    "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" },
-      { "name": "xl", "value": "1280px" }
+      { "name": "ease-kiln", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "150ms micro-interactions and button/berth state swaps." },
+      { "name": "ease-stage", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "240ms spotlight dimming, SVG polyline callouts, and 0-deg drawers." },
+      { "name": "reduced-motion", "value": "0ms instant swap under prefers-reduced-motion: reduce", "purpose": "Disables parallax, water ruler cursor, print tilt, and animations." }
     ]
   },
-  "components": [
-    {
-      "name": "Primary Button (Cobalt Run)",
-      "kind": "button",
-      "refersTo": "button-primary",
-      "description": "Primary action button shifting from Cobalt Run to Glassy Sapphire on hover/active.",
-      "html": "<button class=\"ds-btn-primary\">进入求职简历 / CV</button>",
-      "css": ".ds-btn-primary { background: #1E3FAE; color: #FAF9F6; border: 1px solid #1E3FAE; border-radius: 6px; padding: 10px 20px; font-size: 15px; font-weight: 600; cursor: pointer; transition: background 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-primary:hover, .ds-btn-primary:active { background: #0B1E4D; border-color: #0B1E4D; } .ds-btn-primary:focus-visible { outline: 2px solid #1E3FAE; outline-offset: 2px; }"
-    },
-    {
-      "name": "Secondary Button (Stoneware Outline)",
-      "kind": "button",
-      "refersTo": "button-secondary",
-      "description": "Secondary stoneware button warming into Drip Ghost wash on interaction.",
-      "html": "<button class=\"ds-btn-secondary\">访问 art. 公开画廊</button>",
-      "css": ".ds-btn-secondary { background: #F2F1EC; color: #0B1E4D; border: 1px solid #1E3FAE; border-radius: 6px; padding: 10px 18px; font-size: 15px; font-weight: 500; cursor: pointer; transition: background 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-secondary:hover, .ds-btn-secondary:active { background: #D7E3F5; } .ds-btn-secondary:focus-visible { outline: 2px solid #1E3FAE; outline-offset: 2px; }"
-    },
-    {
-      "name": "Specimen Card",
-      "kind": "card",
-      "refersTo": "card-specimen",
-      "description": "Flat stoneware project/artwork sheet with uniform hairline border and Drip Ghost batch tag.",
-      "html": "<article class=\"ds-card\"><div class=\"ds-card-meta\"><span>架构设计 · 2026</span><span class=\"ds-badge\">STATIC</span></div><h3 class=\"ds-card-title\">Harbor 443 SNI 边缘分流平台</h3><p class=\"ds-card-body\">单机 2C4G Nginx stream 四层 SNI 分流与多子域隔离。</p></article>",
-      "css": ".ds-card { background: #FAF9F6; color: #0B1E4D; border: 1px solid #8EA6DD; border-radius: 6px; padding: 20px; transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1), transform 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-card:hover { border-color: #1E3FAE; transform: translateY(-1px); } .ds-card-meta { display: flex; justify-content: space-between; align-items: center; font-family: ui-monospace, monospace; font-size: 12px; letter-spacing: 0.08em; color: #1E3FAE; margin-bottom: 10px; } .ds-badge { background: #D7E3F5; color: #0B1E4D; padding: 2px 8px; border-radius: 4px; font-weight: 600; } .ds-card-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; } .ds-card-body { margin: 0; font-size: 15px; line-height: 1.72; color: #4A5D82; }"
-    },
-    {
-      "name": "Studio Tab Trigger",
-      "kind": "nav",
-      "refersTo": "tab-active",
-      "description": "Radix Tabs trigger switching between Studio and Owner Audit panels.",
-      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab ds-tab-active\">创作与管理</button><button class=\"ds-tab\">审计日志</button></div>",
-      "css": ".ds-tabs { display: inline-flex; gap: 8px; } .ds-tab { background: #FAF9F6; color: #4A5D82; border: 1px solid #D8D5CE; border-radius: 6px; padding: 8px 14px; font-size: 12px; font-weight: 500; cursor: pointer; } .ds-tab-active { background: #D7E3F5; color: #0B1E4D; border-color: #1E3FAE; font-weight: 600; }"
-    },
-    {
-      "name": "Recipe Input Field",
-      "kind": "input",
-      "refersTo": "input-recipe",
-      "description": "Kiln-log text input with WCAG-AA Kiln Slate border and Cobalt Run focus outline.",
-      "html": "<input class=\"ds-input\" value=\"灯塔品牌视觉初稿\" aria-label=\"作品标题\" />",
-      "css": ".ds-input { background: #FAF9F6; color: #0B1E4D; border: 1px solid #4A5D82; border-radius: 6px; padding: 10px 14px; font-size: 15px; width: 260px; } .ds-input:focus-visible { outline: 2px solid #1E3FAE; outline-offset: 2px; border-color: #1E3FAE; }"
-    }
-  ],
   "narrative": {
-    "northStar": "The Cobalt Kiln Shelf",
-    "overview": "Harbor abandons sterile dark-neon developer templates and generic gray SaaS cards in favor of a tactile, blue-and-white ceramic stoneware world inspired by high-fired cobalt oxide glazes pooling on a speckled kiln shelf (clay-ceramics-fracture-glaze-river-shelf). Every surface behaves like physical studio material: chalk-white stoneware carries the ground, deep vitrified sapphire replaces harsh pure black for sustained reading clarity, and saturated cobalt oxide marks action, curation, and live architectural state.\n\nAcross Harbor's three isolated subdomains, the system scales its material commitment strictly to each visitor's mode: bold organic glaze flow plates and condensed cobalt display headlines anchor the / navigation portal (Persuade); disciplined stoneware recipe cards and monospaced architecture readouts power /cv for 3-second interviewer scanning (Read + Persuade); neutral uncolored ceramic matboards protect artwork color fidelity on art. (Experience); and a sunlit kiln-log workbench makes 3-step WebP publishing effortless for a non-technical partner on space. (Operate).",
-    "keyCharacteristics": [
-      "Chalk-white stoneware ground (#F2F1EC) with zero pure #000000 black or neon dark-mode glow.",
-      "High-fired Cobalt Run (#1E3FAE) reserved for display typography, primary actions, and signature single-drip accents; Glassy Sapphire (#0B1E4D) anchors primary body copy (14.21:1 on Shelf) and Kiln Slate (#4A5D82) carries muted secondary text (5.84:1 on Shelf).",
-      "Organic ceramic glaze flow plates carry visual gravity at focal points instead of repetitive rounded box grids.",
-      "Monospaced batch coordinates (443 SNI, 2C4G, P99 < 3ms, WEBP) establish technical authority alongside warm Chinese readability."
-    ],
-    "rules": [
-      { "name": "The No-Pure-Black Rule", "body": "Never set text or surfaces to #000000 or generic Tailwind slate-950; all deep ink resolves to Glassy Sapphire (#0B1E4D) so every character feels fired from the same cobalt pigment family.", "section": "colors" },
-      { "name": "The Neutral Matboard Rule", "body": "On art., uploaded artworks and lightbox previews always rest inside uncolored Ceramic Paper (#FAF9F6) bordered by Ash (#D8D5CE); cobalt glaze flourishes never overlap or tint the designer's images.", "section": "colors" },
-      { "name": "The Single-Drip Restraint Rule", "body": "The organic glaze-drip mark appears at most once per viewport (the brand wordmark rule or primary active action), never duplicated onto every card or button.", "section": "colors" },
-      { "name": "The Tabular Coordinate Rule", "body": "Every metric, latency reading, year, file size, and audit timestamp uses monospace tabular-nums so numbers align vertically like kiln firing logs.", "section": "typography" },
-      { "name": "The Flat-Shelf Rule", "body": "Resting cards, buttons, and inputs carry zero box-shadow; state changes signal through full-perimeter border shift (#D8D5CE -> #1E3FAE), Drip Ghost fills (#D7E3F5), and crisp 1px vertical lift (disabled under prefers-reduced-motion).", "section": "elevation" }
-    ],
-    "dos": [
-      "Do define every token once in web/src/styles/index.css (@theme) and consume semantic variables across all three apps, including browser surfaces (::selection, caret-color, :focus-visible, text-underline-offset).",
-      "Do respect prefers-reduced-motion: reduce globally—collapse hover lifts, fade transitions, and glaze shimmer to instant state swaps.",
-      "Do keep /cv 100% career-pure (zero space. links, zero private/game strings) and keep art. 100% free of static mock artwork fallbacks.",
-      "Do self-host Barlow Condensed and JetBrains Mono in M4 via impeccable font-fetch rather than falling back to system display fonts.",
-      "Do use real photographic/high-craft ceramic glaze plates for organic focal visuals rather than flat clip-art waves or feTurbulence noise."
-    ],
-    "donts": [
-      "Don't place a one-sided accent bar (border-left: 3px ...) down the edge of a rounded card (side-tab ban).",
-      "Don't stack decorative kicker/eyebrow labels above headings; let headings carry their own weight.",
-      "Don't use Grog (#A7A39A) for readable text, placeholders, or interactive input borders (use Kiln Slate #4A5D82 at >= 5.84:1 instead).",
-      "Don't fall back to dark-slate + cyan/purple glow (slate-950 + sky-400), pure #000000 black text, or generic bubbly rounded-2xl SaaS card stacks.",
-      "Don't tint or overlay blue glaze graphics onto uploaded artworks inside art. gallery cards or ArtworkLightbox.",
-      "Don't fabricate unverified resume metrics, client logos, or placeholder artworks; keep pending personal links explicitly marked until confirmed for M4."
-    ]
+    "northStar": "Architectural Plate + Zero-WebGL Perspective Stage",
+    "overview": "Harbor renders all four isolated routes onto clean photographic WebP plates with synchronized ViewportStage coordinates, 4-point CSS matrix3d perspective screens on /, /cv, and art., 0-deg flat zones on space., strict 0px sharp corners, zero blue cast on art., and zero mock artwork fallback."
   }
 }

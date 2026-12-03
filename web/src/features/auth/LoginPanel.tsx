@@ -9,19 +9,6 @@ interface LoginPanelProps {
   onSubmit: (username: string, password: string) => Promise<void>;
 }
 
-function LoginDripRule() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 132 12"
-      className="mt-1 h-3 w-32 text-cobalt-run"
-      fill="currentColor"
-    >
-      <path d="M0 1.5H132V3H125C123.3 3 122.6 4.2 122.6 6.5C122.6 8.5 121.6 11 120 11C118.4 11 117.4 8.5 117.4 6.5C117.4 4.2 116.7 3 115 3H0V1.5Z" />
-    </svg>
-  );
-}
-
 export function LoginPanel({
   busy,
   authError,
@@ -38,27 +25,38 @@ export function LoginPanel({
   };
 
   return (
-    <div className="kiln-shelf-surface flex min-h-screen items-center justify-center px-4 py-12 text-glassy-sapphire">
-      <div className="w-full max-w-md rounded-md border border-thin-flow bg-ceramic-paper p-8">
-        <div className="mb-7 space-y-3">
-          <div>
-            <h1 className="text-balance font-display text-3xl font-bold leading-tight tracking-[-0.01em] text-cobalt-run">
-              Harbor Space · 两人共创空间
-            </h1>
-            <LoginDripRule />
+    <div
+      style={{
+        backgroundImage: 'url(/plates/space-desktop.webp)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+      className="relative flex min-h-screen items-center justify-center bg-concrete-base px-4 py-12 text-ink-black"
+    >
+      <div aria-hidden="true" className="absolute inset-0 bg-ink-black/48" />
+
+      <div className="relative z-10 w-full max-w-md rounded-none border border-ink-black bg-pure-mat p-8">
+        <div className="mb-7 space-y-3 border-b border-ash pb-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-display text-2xl font-bold tracking-[-0.02em] text-ink-black uppercase">
+              HARBOR · SPACE.
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-none border border-ink-black bg-ink-black px-2.5 py-1 font-mono text-[11px] font-semibold text-pure-mat">
+              <Lock className="h-3 w-3" />
+              <span>白名单私有入口</span>
+            </span>
           </div>
-          <div className="inline-flex items-center gap-1.5 rounded-sm bg-drip-ghost px-2.5 py-1 font-mono text-xs font-semibold text-glassy-sapphire">
-            <Lock className="h-3.5 w-3.5 text-cobalt-run" />
-            <span>白名单私有入口</span>
-          </div>
-          <p className="text-sm leading-relaxed text-kiln-slate">
+          <h1 className="font-sans text-lg font-semibold text-ink-black">
+            Harbor Space · 两人共创策展桌面
+          </h1>
+          <p className="text-sm leading-relaxed text-neutral-600">
             仅限管理员预先配置的白名单账号访问，本工作台不对外开放公开入口。
           </p>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-glassy-sapphire">用户名</span>
+            <span className="font-medium text-ink-black">用户名</span>
             <input
               type="text"
               autoComplete="username"
@@ -70,7 +68,7 @@ export function LoginPanel({
           </label>
 
           <label className="block space-y-1.5 text-sm">
-            <span className="font-medium text-glassy-sapphire">密码</span>
+            <span className="font-medium text-ink-black">密码</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -84,7 +82,7 @@ export function LoginPanel({
           {authError && (
             <div
               role="alert"
-              className="rounded-md border border-oxide-border bg-oxide-alert-bg px-4 py-3 text-sm font-medium text-oxide-alert"
+              className="rounded-none border border-oxide-border bg-oxide-alert-bg px-4 py-3 text-sm font-medium text-oxide-alert"
             >
               {countdownSeconds > 0 ? (
                 <span className="font-mono">

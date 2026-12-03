@@ -1,17 +1,22 @@
 # Web Asset Provenance
 
-Every shipping raster and self-hosted font binary under `web/src/assets/` is documented below per Harbor's Impeccable Surface Brief `FINISH` contract (`seed:de4d6261e39f6186`, locked world `clay-ceramics-fracture-glaze-river-shelf`).
+Every shipping raster plate and self-hosted font binary in `web/` is documented below.
 
-## Shipping Raster Plates
+## Shipping Architectural Plates (`web/public/plates/`)
 
-- **`web/src/assets/cobalt-glaze-plate.webp`** (`1152x496` WebP, ~44 KB)
-  - **Role**: Primary hero centerpiece plate on Apex Portal (`/`), depicting three unglazed stoneware vessels linked by a high-fired cobalt oxide glaze river on a `#F2F1EC` speckled kiln shelf (echoing Harbor's three isolated subdomains).
-  - **Provenance**: Generated bespoke for Harbor M4 via Antigravity `image-generator` (2026-12-03), cropped to `1152x496` panoramic ratio, white-balanced to exact Shelf `#F2F1EC` (`rgb(242, 241, 236)`), and encoded to lossless-quality WebP (`quality=86, method=6`) for Vite `/assets/` immutable caching.
-  - **Rights & Constraints**: Original project asset; contains zero text, trademarks, or third-party watermarks. Never overlaid onto `art.` uploaded artworks (Neutral Matboard Rule).
+Clean text-free photographic WebP plates served statically via `/plates/*.webp` (all strictly under the 500 KB repository hygiene cap and 2C4G first-screen budgets: desktop ≤ 180 KB, mobile ≤ 90 KB):
+
+- **`web/public/plates/home-desktop.webp`** (`1376x768` WebP, 67 KB): Harbor terminal twilight elevation for Apex `/` desktop portal.
+- **`web/public/plates/home-mobile.webp`** (`768x1376` WebP, 67 KB): Vertical Harbor terminal elevation for Apex `/` 375px mobile portal.
+- **`web/public/plates/cv-desktop.webp`** (`1376x768` WebP, 43 KB): BERTH 01 Tower Command Bridge overlooking twilight harbor cranes with 3 tilted console bays for `/cv`.
+- **`web/public/plates/art-desktop.webp`** (`1376x768` WebP, 74 KB): BERTH 02 raw concrete museum corridor with 4 neutral wall hanging planes for `art.`.
+- **`web/public/plates/space-desktop.webp`** (`1376x768` WebP, 132 KB): 90° overhead concrete curatorial desk with left metal ruler and grayscale calibration strip for `space.`.
+
+All 5 plates contain zero baked text, trademarks, or third-party watermarks. Interactive overlays map strictly via `web/src/config/geometry-manifest.json` inside synchronized `ViewportStage` containers.
 
 ## Self-Hosted Typography (`web/src/assets/fonts/`)
 
-Fetched on 2026-12-03 via `.agents/skills/impeccable/scripts/impeccable font-fetch` from Google Fonts and bundled through Vite `/assets/` (`Cache-Control: public, immutable`):
+Bundled through Vite `/assets/` (`Cache-Control: public, immutable`):
 
 - `barlow-condensed-500-latin.woff2` / `barlow-condensed-500-latin-ext.woff2` (Barlow Condensed 500, SIL Open Font License 1.1)
 - `barlow-condensed-700-latin.woff2` / `barlow-condensed-700-latin-ext.woff2` (Barlow Condensed 700, SIL Open Font License 1.1)

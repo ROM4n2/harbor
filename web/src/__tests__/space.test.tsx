@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SpaceApp } from '@/apps/SpaceApp';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
@@ -22,7 +22,7 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
   });
 }
 
-describe('SpaceApp (Partner Co-Creation Studio)', () => {
+describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
   it('shows whitelist-only login with no signup link and displays 429 countdown', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -63,7 +63,7 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
   });
 
-  it('completes 3-step publish, visibility toggle, delete, and enforces partner vs owner audit tab', async () => {
+  it('completes 3-step matboard publish, opens prints stack library drawer for toggle/delete, and hides owner audit ledger from partner', async () => {
     let items = [
       {
         id: 'art-1',
@@ -121,32 +121,46 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<SpaceApp />);
+    const { container } = render(<SpaceApp />);
 
     await waitFor(() => {
-      expect(screen.getByText('初版草图')).toBeTruthy();
+      expect(container.querySelector('[data-space-desk="true"]')).not.toBeNull();
+      expect(screen.getByText(/MAX 20 MB/i)).toBeTruthy();
     });
 
-    // Partner must NOT see audit log tab
-    expect(screen.queryByRole('tab', { name: /审计日志/ })).toBeNull();
+    // Partner must NEVER see owner-only LOG / 审计 notebook
+    expect(container.querySelector('[data-owner-audit-ledger="true"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /LOG|审计/i })).toBeNull();
 
-    // 3-step upload & publish
+    // Step 01: select image onto left white matboard
     const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
     const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'poster.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
 
+    // Step 02: fill Chinese metadata slide-up overlay (opened on file selection or 02 button)
     fireEvent.change(screen.getByLabelText(/作品标题/i), { target: { value: '新公开海报' } });
     fireEvent.change(screen.getByLabelText(/作品分类/i), { target: { value: '品牌视觉' } });
     fireEvent.change(screen.getByLabelText(/创作说明/i), { target: { value: '三步发布测试' } });
     fireEvent.click(screen.getByRole('radio', { name: /公开到 art\./i }));
-    fireEvent.click(screen.getByRole('button', { name: /发布作品/i }));
+
+    // Step 03: publish via equal-width bottom slip bar
+    fireEvent.click(screen.getByRole('button', { name: /03\s*发布至 ART\.|发布作品/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('新公开海报')).toBeTruthy();
+      expect(screen.getByText(/已发布并同步到公开作品集/i)).toBeTruthy();
     });
 
-    // Toggle visibility on art-1 & delete art-1
-    fireEvent.click(screen.getByRole('button', { name: /转为公开.*初版草图|切换可见性.*初版草图/i }));
+    // Open right prints library stack drawer to manage works
+    const stackButton = container.querySelector('button[data-prints-stack="true"]') as HTMLButtonElement;
+    expect(stackButton).not.toBeNull();
+    fireEvent.click(stackButton);
+
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('新公开海报')).toBeTruthy();
+    expect(within(drawer).getByText('初版草图')).toBeTruthy();
+
+    // Toggle visibility on art-1 & delete art-1 inside drawer
+    fireEvent.click(within(drawer).getByRole('button', { name: /转为公开.*初版草图/i }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/v1/artworks/art-1',
@@ -154,13 +168,13 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /删除.*初版草图/i }));
+    fireEvent.click(within(drawer).getByRole('button', { name: /删除.*初版草图/i }));
     await waitFor(() => {
-      expect(screen.queryByText('初版草图')).toBeNull();
+      expect(within(drawer).queryByText('初版草图')).toBeNull();
     });
   });
 
-  it('shows audit log tab via Radix Tabs and loads audit entries for owner role', async () => {
+  it('renders owner-only LOG / 审计 ledger notebook and opens read-only Audit Log drawer', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith('/api/v1/auth/me')) {
@@ -196,18 +210,21 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<SpaceApp />);
-
-    const auditTab = await screen.findByRole('tab', { name: /审计日志/i });
-    fireEvent.mouseDown(auditTab, { button: 0 });
-    fireEvent.click(auditTab);
+    const { container } = render(<SpaceApp />);
 
     await waitFor(() => {
-      expect(screen.getByText('auth.login')).toBeTruthy();
+      expect(container.querySelector('button[data-owner-audit-ledger="true"]')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('button[data-owner-audit-ledger="true"]')!);
+
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => {
+      expect(within(dialog).getByText('auth.login')).toBeTruthy();
     });
   });
 
-  it('surfaces workspace 503 error in studio view and clears cache cleanly on 401 logout or logout-all', async () => {
+  it('surfaces workspace 503 error and clears cache cleanly on 401 logout', async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? 'GET').toUpperCase();
@@ -235,7 +252,6 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/暂不可用|重试/);
 
-    // Clicking logout when session was already revoked (401) returns cleanly to login view
     fireEvent.click(screen.getByRole('button', { name: /退出登录/i }));
     await waitFor(() => {
       expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
@@ -279,8 +295,9 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(<SpaceApp queryClient={queryClient} />);
-    expect(await screen.findByText('私密缓存校验项')).toBeTruthy();
-    expect(queryClient.getQueryData(['space', 'artworks'])).toBeDefined();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(['space', 'artworks'])).toBeDefined();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /全端下线/i }));
     await waitFor(() => {
@@ -354,25 +371,31 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
 
-      render(<SpaceApp />);
-      await screen.findByText('保留的作品');
+      const { container } = render(<SpaceApp />);
+      await waitFor(() => {
+        expect(container.querySelector('[data-space-desk="true"]')).not.toBeNull();
+        expect(screen.getByText(/MAX 20 MB/i)).toBeTruthy();
+      });
 
       const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
       const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'big.png', { type: 'image/png' });
       fireEvent.change(fileInput, { target: { files: [pngFile] } });
       const titleInput = screen.getByLabelText(/作品标题/i) as HTMLInputElement;
       fireEvent.change(titleInput, { target: { value: '待重试作品' } });
-      fireEvent.click(screen.getByRole('button', { name: /发布作品/i }));
+      fireEvent.click(screen.getByRole('button', { name: /03\s*发布至 ART\.|03\s*保存私密草稿|发布作品/i }));
 
       const publishAlert = await screen.findByRole('alert');
       expect(publishAlert.textContent).toMatch(/超出|体积/);
       expect(titleInput.value).toBe('待重试作品');
 
-      fireEvent.click(screen.getByRole('button', { name: /删除.*保留的作品/i }));
+      // Open library drawer and test 503 delete error
+      fireEvent.click(container.querySelector('button[data-prints-stack="true"]')!);
+      const drawer = await screen.findByRole('dialog');
+      fireEvent.click(within(drawer).getByRole('button', { name: /删除.*保留的作品/i }));
       await waitFor(() => {
         expect(screen.getByRole('alert').textContent).toMatch(/暂不可用|重试/);
       });
-      expect(screen.getByText('保留的作品')).toBeTruthy();
+      expect(within(drawer).getByText('保留的作品')).toBeTruthy();
 
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(unhandled).toEqual([]);
@@ -382,7 +405,7 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     }
   });
 
-  it('resets activeTab to studio when owner session expires on audit tab and partner logs in', async () => {
+  it('closes owner audit drawer on 401 session expiry so subsequent partner login lands cleanly on desk', async () => {
     const queryClient = createHarborQueryClient();
     let sessionRole: 'owner' | 'partner' | null = 'owner';
 
@@ -411,14 +434,15 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<SpaceApp queryClient={queryClient} />);
+    const { container } = render(<SpaceApp queryClient={queryClient} />);
 
-    const auditTab = await screen.findByRole('tab', { name: /审计日志/i });
-    fireEvent.mouseDown(auditTab, { button: 0 });
-    fireEvent.click(auditTab);
+    await waitFor(() => {
+      expect(container.querySelector('button[data-owner-audit-ledger="true"]')).not.toBeNull();
+    });
+    fireEvent.click(container.querySelector('button[data-owner-audit-ledger="true"]')!);
     await screen.findByText(/安全审计日志/);
 
-    // Simulate external session expiry via meQuery refetch returning 401 -> null
+    // External 401 session expiry
     sessionRole = null;
     await queryClient.refetchQueries({ queryKey: ['auth', 'me'] });
 
@@ -426,13 +450,16 @@ describe('SpaceApp (Partner Co-Creation Studio)', () => {
       expect(screen.getByLabelText(/用户名/i)).toBeTruthy();
     });
 
-    // Partner logs in and must immediately see studio content (never a blank audit tab)
+    // Partner logs in and sees clean desk with zero audit drawer or ledger
     fireEvent.change(screen.getByLabelText(/用户名/i), { target: { value: 'partner' } });
     fireEvent.change(screen.getByLabelText(/密码/i), { target: { value: 'good-pass' } });
     fireEvent.click(screen.getByRole('button', { name: /登录/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('三步上传与分区发布')).toBeTruthy();
+      expect(container.querySelector('[data-space-desk="true"]')).not.toBeNull();
+      expect(screen.getByText(/MAX 20 MB/i)).toBeTruthy();
     });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('[data-owner-audit-ledger="true"]')).toBeNull();
   });
 });

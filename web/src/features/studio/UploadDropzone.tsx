@@ -1,11 +1,12 @@
-import { useEffect, useId, useState, type ChangeEvent, type DragEvent } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import { useEffect, useId, useState, type ChangeEvent, type DragEvent, type RefObject } from 'react';
+import { X } from 'lucide-react';
 import { validateUploadFile } from '@/shared/api/harborApi';
 import type { UploadLimits } from '@/shared/types/content';
 
 interface UploadDropzoneProps {
   limits: UploadLimits | null;
   file: File | null;
+  inputRef?: RefObject<HTMLInputElement | null>;
   onFileSelected: (file: File | null) => void;
   onValidationError: (message: string | null) => void;
 }
@@ -13,6 +14,7 @@ interface UploadDropzoneProps {
 export function UploadDropzone({
   limits,
   file,
+  inputRef,
   onFileSelected,
   onValidationError,
 }: UploadDropzoneProps) {
@@ -80,28 +82,24 @@ export function UploadDropzone({
       onDrop={handleDrop}
       className={
         isDragging
-          ? 'rounded-md border-[1.5px] border-dashed border-cobalt-run bg-drip-ghost/70 p-6 transition-colors duration-150'
-          : 'rounded-md border-[1.5px] border-dashed border-kiln-slate bg-ceramic-paper p-6 transition-colors duration-150 hover:border-cobalt-run'
+          ? 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-cobalt-run bg-pure-mat p-7 transition-colors duration-150 sm:p-9'
+          : 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-neutral-300 bg-pure-mat p-7 transition-colors duration-150 hover:border-ink-black sm:p-9'
       }
     >
-      <div className="flex flex-col items-center justify-center gap-3 text-center">
-        <ImagePlus className="h-7 w-7 text-cobalt-run" />
-        <div className="space-y-1.5">
-          <div>
-            <label
-              htmlFor={inputId}
-              className="cursor-pointer font-semibold text-cobalt-run underline decoration-cobalt-run/70 underline-offset-4 hover:text-glassy-sapphire"
-            >
-              选择图片文件
-            </label>
-            <span className="text-sm text-glassy-sapphire"> 或直接拖拽到此处</span>
-          </div>
-          <p className="font-mono text-xs text-kiln-slate">
-            单张上限 {sizeLabel} · 支持 PNG / JPG / WebP（后端自动转 WebP 与缩略图）
-          </p>
-        </div>
+      {/* Precision archival matboard aperture with corner crop registration marks */}
+      <div className="relative flex flex-1 flex-col items-center justify-center border border-neutral-300 bg-[#FAFAFA] p-4">
+        {/* 4 corner crop registration ticks matching space-desktop-ref.jpg */}
+        <span aria-hidden="true" className="pointer-events-none absolute -top-4 left-0 h-3 w-px bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-4 h-px w-3 bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute -top-4 right-0 h-3 w-px bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute top-0 -right-4 h-px w-3 bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-4 left-0 h-3 w-px bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 -left-4 h-px w-3 bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute -bottom-4 right-0 h-3 w-px bg-neutral-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute -right-4 bottom-0 h-px w-3 bg-neutral-500" />
 
         <input
+          ref={inputRef}
           id={inputId}
           aria-label="选择图片文件"
           type="file"
@@ -110,35 +108,50 @@ export function UploadDropzone({
           className="sr-only"
         />
 
-        {file && (
-          <div className="mt-2 flex w-full max-w-md items-center justify-between gap-3 rounded-md border border-thin-flow bg-ceramic-paper p-3 text-left">
-            <div className="flex items-center gap-3 overflow-hidden">
-              {previewUrl && (
-                <img
-                  src={previewUrl}
-                  alt={file.name}
-                  className="h-12 w-12 shrink-0 rounded-sm border border-ash object-cover"
-                />
-              )}
+        {file ? (
+          <div className="relative flex h-full w-full flex-col items-center justify-center gap-2">
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={file.name}
+                className="max-h-full max-w-full object-contain"
+              />
+            ) : (
+              <p className="font-mono text-xs text-ink-black">{file.name}</p>
+            )}
+
+            <div className="absolute right-1 bottom-1 left-1 flex items-center justify-between gap-2 border border-neutral-300 bg-pure-mat/95 px-2.5 py-1.5">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-glassy-sapphire">{file.name}</p>
-                <p className="font-mono text-xs text-kiln-slate">
-                  {(file.size / 1024).toFixed(1)} KB
+                <p className="truncate font-sans text-xs font-medium text-ink-black">{file.name}</p>
+                <p className="font-mono text-[10px] text-neutral-500">
+                  {(file.size / 1024).toFixed(1)} KB · WEBP PIPELINE READY
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onFileSelected(null);
+                  onValidationError(null);
+                }}
+                aria-label="移除已选图片"
+                className="rounded-none border border-neutral-300 bg-pure-mat p-1 text-neutral-600 transition-colors duration-150 hover:border-ink-black hover:text-ink-black"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onFileSelected(null);
-                onValidationError(null);
-              }}
-              aria-label="移除已选图片"
-              className="rounded-sm border border-transparent p-1.5 text-kiln-slate transition-colors duration-150 hover:border-ash hover:bg-shelf hover:text-glassy-sapphire"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
+        ) : (
+          <label
+            htmlFor={inputId}
+            className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 text-center select-none"
+          >
+            <span className="font-sans text-lg font-normal tracking-[0.04em] text-neutral-500 transition-colors duration-150 hover:text-ink-black">
+              + 拖入新作至此
+            </span>
+            <span className="font-mono text-[10px] tracking-[0.06em] text-neutral-400">
+              PNG / JPG / WEBP · MAX {sizeLabel}
+            </span>
+          </label>
         )}
       </div>
     </div>
