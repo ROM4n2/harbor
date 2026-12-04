@@ -56,10 +56,14 @@ const CURTAIN_SPECS: Record<TransitionTarget, CurtainSpec> = {
 function defaultTargetForSurface(surface: TransitionSurface): TransitionTarget {
   if (surface === 'art') return 'art';
   if (surface === 'space') return 'space';
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/cv')) {
+    return 'cv';
+  }
   return 'home';
 }
 
 interface TransitionContextValue {
+  inProvider: boolean;
   phase: TransitionPhase;
   destination: TransitionTarget;
   lensOrigin: string;
@@ -71,6 +75,7 @@ interface TransitionContextValue {
 const noop = () => {};
 
 const TransitionContext = createContext<TransitionContextValue>({
+  inProvider: false,
   phase: 'idle',
   destination: 'home',
   lensOrigin: '50% 50%',
@@ -120,6 +125,7 @@ export function TransitionProvider({
   const navigateRef = useRef<((to: string) => void) | null>(null);
   const timerRef = useRef<number | null>(null);
   const enterTimerRef = useRef<number | null>(null);
+  const exitingRef = useRef(false);
 
   const initialTarget = defaultTargetForSurface(surface);
   const [phase, setPhase] = useState<TransitionPhase>(() => (reducedMotion ? 'idle' : 'entering'));
@@ -135,6 +141,7 @@ export function TransitionProvider({
       window.clearTimeout(enterTimerRef.current);
       enterTimerRef.current = null;
     }
+    exitingRef.current = false;
   }, []);
 
   // Arrival curtain auto-retraction
@@ -193,14 +200,16 @@ export function TransitionProvider({
         return;
       }
 
-      if (phase === 'exiting') return;
+      if (exitingRef.current || phase === 'exiting') return;
       clearTimers();
+      exitingRef.current = true;
       setDestination(target);
       setLensOrigin(origin);
       setPhase('exiting');
 
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
+        exitingRef.current = false;
         doNav();
         setPhase('entering');
         enterTimerRef.current = window.setTimeout(() => {
@@ -221,14 +230,16 @@ export function TransitionProvider({
         return;
       }
 
-      if (phase === 'exiting') return;
+      if (exitingRef.current || phase === 'exiting') return;
       clearTimers();
+      exitingRef.current = true;
       setDestination(target);
       setLensOrigin(origin);
       setPhase('exiting');
 
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
+        exitingRef.current = false;
         navigateExternal(href);
       }, exitDurationMs);
     },
@@ -249,6 +260,7 @@ export function TransitionProvider({
 
   const value = useMemo<TransitionContextValue>(
     () => ({
+      inProvider: true,
       phase,
       destination,
       lensOrigin,
@@ -330,11 +342,11 @@ export function TransitionLink({
   children,
   ...rest
 }: TransitionLinkProps) {
-  const { startInternalTransition, startExternalTransition } = useHarborTransition();
+  const { inProvider, startInternalTransition, startExternalTransition } = useHarborTransition();
 
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
-    if (event.defaultPrevented || isModifiedClick(event) || target === '_blank') {
+    if (!inProvider || event.defaultPrevented || isModifiedClick(event) || target === '_blank') {
       return;
     }
     event.preventDefault();

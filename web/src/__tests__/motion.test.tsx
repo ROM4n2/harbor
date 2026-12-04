@@ -31,7 +31,7 @@ function stubReducedMotion(reduced: boolean) {
 }
 
 describe('M1 Spatial Transition Engine & Living Chrome Contract', () => {
-  it('bypasses curtain interception for modifier clicks (ctrl/meta/middle-click)', () => {
+  it('bypasses curtain interception for modifier clicks (ctrl/meta/shift/alt/middle-click) and target=_blank', () => {
     stubReducedMotion(false);
     const externalSpy = vi.fn();
 
@@ -41,21 +41,87 @@ describe('M1 Spatial Transition Engine & Living Chrome Contract', () => {
           <TransitionLink href="https://art.xn--my-qc1d4t.world" targetSurface="art">
             前往 ART.
           </TransitionLink>
+          <TransitionLink href="https://art.xn--my-qc1d4t.world" targetSurface="art" target="_blank">
+            新标签 ART.
+          </TransitionLink>
         </TransitionProvider>
       </MemoryRouter>,
     );
 
     const link = screen.getByRole('link', { name: '前往 ART.' });
+    const blankLink = screen.getByRole('link', { name: '新标签 ART.' });
 
-    const ctrlEvt = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
-    link.dispatchEvent(ctrlEvt);
-    expect(ctrlEvt.defaultPrevented).toBe(false);
+    for (const init of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      const evt = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+      link.dispatchEvent(evt);
+      expect(evt.defaultPrevented).toBe(false);
+    }
+
+    const blankEvt = new MouseEvent('click', { bubbles: true, cancelable: true });
+    blankLink.dispatchEvent(blankEvt);
+    expect(blankEvt.defaultPrevented).toBe(false);
+    expect(externalSpy).not.toHaveBeenCalled();
+  });
+
+  it('guards rapid double clicks and cancels active exit navigation timer on bfcache pageshow', () => {
+    vi.useFakeTimers();
+    stubReducedMotion(false);
+    const externalSpy = vi.fn();
+
+    const { container } = render(
+      <MemoryRouter>
+        <TransitionProvider
+          surface="apex"
+          onNavigateExternal={externalSpy}
+          exitDurationMs={460}
+          enterDurationMs={560}
+        >
+          <TransitionLink href="https://art.xn--my-qc1d4t.world" targetSurface="art">
+            前往 ART.
+          </TransitionLink>
+        </TransitionProvider>
+      </MemoryRouter>,
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    const link = screen.getByRole('link', { name: '前往 ART.' });
+    // Two synchronous clicks in same batch must only arm one exit transition
+    fireEvent.click(link);
+    fireEvent.click(link);
+    expect(
+      container.querySelector('[data-transition-curtain="true"]')?.getAttribute('data-phase'),
+    ).toBe('exiting');
+
+    // bfcache pageshow during exiting cancels the pending navigation timer cleanly
+    act(() => {
+      const evt = new Event('pageshow') as PageTransitionEvent;
+      Object.defineProperty(evt, 'persisted', { value: true });
+      window.dispatchEvent(evt);
+    });
+    expect(container.querySelector('[data-transition-curtain="true"]')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
     expect(externalSpy).not.toHaveBeenCalled();
 
-    const metaEvt = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
-    link.dispatchEvent(metaEvt);
-    expect(metaEvt.defaultPrevented).toBe(false);
-    expect(externalSpy).not.toHaveBeenCalled();
+    // Subsequent click after reset works cleanly and fires exactly once
+    fireEvent.click(link);
+    fireEvent.click(link);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(externalSpy).toHaveBeenCalledTimes(1);
+    expect(externalSpy).toHaveBeenCalledWith('https://art.xn--my-qc1d4t.world');
   });
 
   it('navigates immediately without exit delay under prefers-reduced-motion: reduce', () => {
@@ -133,12 +199,13 @@ describe('M1 Spatial Transition Engine & Living Chrome Contract', () => {
     expect(container.querySelector('[data-transition-curtain="true"]')).toBeNull();
   });
 
-  it('keeps art. transition curtain and neutral HarborTopBar 100% free of blue classes', () => {
+  it('keeps art. transition curtain and neutral HarborTopBar 100% free of blue classes and ticks live telemetry clock', () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-04T09:10:11'));
     stubReducedMotion(false);
     const externalSpy = vi.fn();
 
-    const { container } = render(
+    const { container, unmount } = render(
       <MemoryRouter>
         <TransitionProvider
           surface="art"
@@ -153,7 +220,16 @@ describe('M1 Spatial Transition Engine & Living Chrome Contract', () => {
 
     expect(container.querySelectorAll('a[href*="space."]').length).toBe(0);
     expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
-    // Live tabular telemetry clock present
-    expect(container.querySelector('[data-live-clock="true"]')).not.toBeNull();
+
+    const clock = container.querySelector('[data-live-clock="true"]');
+    expect(clock?.textContent).toBe('09:10:11');
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(clock?.textContent).toBe('09:10:12');
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

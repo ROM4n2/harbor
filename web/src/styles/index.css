@@ -293,14 +293,14 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
     transform: translateY(-10%);
     opacity: 0;
   }
-  12% {
-    opacity: 0.35;
+  10% {
+    opacity: 0.42;
   }
-  88% {
-    opacity: 0.35;
+  90% {
+    opacity: 0.42;
   }
   100% {
-    transform: translateY(110%);
+    transform: translateY(105%);
     opacity: 0;
   }
 }
@@ -418,19 +418,19 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
 }
 
 .harbor-lens-enter {
-  animation: harbor-lens-settle 620ms var(--ease-cinema) both;
+  animation: harbor-lens-settle 620ms var(--ease-cinema) backwards;
 }
 
 .harbor-screen-enter {
-  animation: harbor-screen-boot 520ms var(--ease-cinema) both;
+  animation: harbor-screen-boot 520ms var(--ease-cinema) backwards;
 }
 
 .harbor-dock-enter {
-  animation: harbor-dock-rise 520ms var(--ease-cinema) 140ms both;
+  animation: harbor-dock-rise 520ms var(--ease-cinema) 140ms backwards;
 }
 
 .harbor-fade-enter {
-  animation: harbor-fade-up 460ms var(--ease-cinema) both;
+  animation: harbor-fade-up 460ms var(--ease-cinema) backwards;
 }
 
 .harbor-scanline-beam {
@@ -471,11 +471,11 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
 }
 
 .harbor-sheet-enter {
-  animation: harbor-sheet-up 340ms var(--ease-cinema) both;
+  animation: harbor-sheet-up 340ms var(--ease-cinema) backwards;
 }
 
 .harbor-lightbox-frame {
-  animation: harbor-lightbox-swap 280ms var(--ease-cinema) both;
+  animation: harbor-lightbox-swap 280ms var(--ease-cinema) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -483,11 +483,18 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
     scroll-behavior: auto;
   }
 
+  .harbor-scanline-beam,
+  .harbor-topology-pulse {
+    display: none !important;
+  }
+
   *,
   *::before,
   *::after {
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
 }
