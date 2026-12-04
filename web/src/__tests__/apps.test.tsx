@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 describe('ApexApp (Portal / and Career /cv)', () => {
-  it('renders static architectural portal at / with 3-point linked berths, low-key SPACE., zero fetch calls, and navigates to /cv', () => {
+  it('renders static architectural portal at / with 3-point linked berths, low-key SPACE., zero fetch calls, and transitions to /cv', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const { container } = render(<ApexApp initialEntries={['/']} />);
+    const { container } = render(<ApexApp initialEntries={['/']} transitionMs={0} />);
 
     expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -27,9 +27,10 @@ describe('ApexApp (Portal / and Career /cv)', () => {
     const spaceLinks = container.querySelectorAll('a[href*="space."]');
     expect(spaceLinks.length).toBeGreaterThanOrEqual(1);
 
-    // Zero AI mockup watermarks
+    // Zero AI mockup watermarks & architectural CV scanline beam present
     expect(screen.queryByText(/\bSOTM\b/i)).toBeNull();
     expect(screen.queryByText(/Awwwards/i)).toBeNull();
+    expect(container.querySelector('[data-cv-scanline="true"]')).not.toBeNull();
 
     // 3-point linkage: focusing or hovering berth dock activates unified berth state
     const stageRoot = container.querySelector('[data-portal-root="true"]');
@@ -46,15 +47,17 @@ describe('ApexApp (Portal / and Career /cv)', () => {
 
     fireEvent.click(cvDockLink);
 
-    expect(screen.getByText(profile.name)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(profile.name)).toBeTruthy();
+    });
     expect(screen.getByText(profile.headline)).toBeTruthy();
-    expect(screen.getByText(projects[0].title)).toBeTruthy();
+    expect(screen.getAllByText(projects[0].title).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders pure career command bridge at /cv with 3 console bays, 0-deg drawer, PDF print, zero fetch and zero space. links', () => {
+  it('renders pure career command bridge at /cv with 3 console bays, live topology pulses, gliding callout, 0-deg drawer, PDF print, zero fetch and zero space. links', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
-    const { container } = render(<ApexApp initialEntries={['/cv']} />);
+    const { container } = render(<ApexApp initialEntries={['/cv']} transitionMs={0} />);
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.getByText(profile.name)).toBeTruthy();
@@ -67,13 +70,15 @@ describe('ApexApp (Portal / and Career /cv)', () => {
     expect(screen.queryByText(/旅行青蛙/)).toBeNull();
     expect(screen.queryByText(/_private_media/)).toBeNull();
 
-    // 3 console bays mapped to real projects[0..2]
+    // 3 console bays mapped to real projects[0..2] with live topology pulse tracks & gliding callout
     const bay1 = container.querySelector('button[data-console-bay="p01"]') as HTMLButtonElement | null;
     const bay2 = container.querySelector('button[data-console-bay="p02"]') as HTMLButtonElement | null;
     const bay3 = container.querySelector('button[data-console-bay="p03"]') as HTMLButtonElement | null;
     expect(bay1).not.toBeNull();
     expect(bay2).not.toBeNull();
     expect(bay3).not.toBeNull();
+    expect(container.querySelectorAll('[data-topology-pulse="true"]').length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelector('[data-callout-glide="true"]')).not.toBeNull();
 
     // Hover/focus updates active console bay callout; click opens 0-deg drawer
     fireEvent.focus(bay2!);
@@ -225,6 +230,12 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
     const { container } = render(<ArtApp />);
 
+    // Arrival gate curtain uses strict neutral #0E0E10 palette (zero blue cast)
+    const arrivalCurtain = container.querySelector('[data-transition-curtain="true"]');
+    expect(arrivalCurtain).not.toBeNull();
+    expect(arrivalCurtain?.getAttribute('data-destination')).toBe('art');
+    expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
+
     await waitFor(() => {
       expect(screen.getAllByText('港湾字标系统').length).toBeGreaterThanOrEqual(1);
     });
@@ -235,7 +246,13 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
 
     // Only real artworks hang on wall slots (2 items => 2 wall slots, never padded with fake placeholders)
-    expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(2);
+    const wallSlots = container.querySelectorAll('button[data-wall-slot]');
+    expect(wallSlots.length).toBe(2);
+    expect(container.querySelector('[data-art-callout="true"]')).not.toBeNull();
+    const plaque = container.querySelector('[data-art-plaque="true"]');
+    expect(plaque?.textContent).toContain('港湾字标系统');
+    fireEvent.mouseEnter(wallSlots[1]!);
+    expect(container.querySelector('[data-art-plaque="true"]')?.textContent).toContain('空间排版草图');
 
     // Filter exhibition stream by category
     const stream = container.querySelector('#exhibition-stream') as HTMLElement;
@@ -244,13 +261,17 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(within(stream).getByText('空间排版草图')).toBeTruthy();
     expect(within(stream).queryByText('港湾字标系统')).toBeNull();
 
-    // Open #121212 lossless lightbox, verify keyboard ArrowRight navigation + zoom + close
+    // Open #121212 lossless lightbox, verify keyed cross-fade frame, keyboard ArrowLeft navigation + zoom + close
     fireEvent.click(within(stream).getByRole('button', { name: /空间排版草图/i }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('交互网格说明')).toBeTruthy();
+    const firstFrame = dialog.querySelector('[data-lightbox-artwork-id="pub-2"]');
+    expect(firstFrame).not.toBeNull();
+    expect(firstFrame?.className).toContain('harbor-lightbox-frame');
 
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(within(dialog).getByText('品牌规范说明')).toBeTruthy();
+    expect(dialog.querySelector('[data-lightbox-artwork-id="pub-1"]')).not.toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: /放大/i }));
     expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).not.toBe('1');

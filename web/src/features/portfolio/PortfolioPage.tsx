@@ -6,6 +6,7 @@ import { ConsoleTopologySvg } from '@/features/portfolio/ConsoleTopologySvg';
 import { ProjectModal } from '@/features/portfolio/ProjectModal';
 import { cn } from '@/shared/lib/utils';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
+import { useHarborTransition } from '@/shared/stage/TransitionContext';
 import { ViewportStage, type DebugQuad, type StageMetrics } from '@/shared/stage/ViewportStage';
 import { geometryManifest } from '@/shared/stage/geometry';
 import { computeHomographyMatrix3d, denormalizeCorners } from '@/shared/stage/homography';
@@ -61,6 +62,7 @@ export function PortfolioPage() {
   const isCompact = useIsCompactViewport();
   const [activeBay, setActiveBay] = useState<BayKey>('p01');
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
+  const { lensDiveStyle } = useHarborTransition();
 
   const plate = geometryManifest.plates['cv-desktop'];
 
@@ -140,10 +142,11 @@ export function PortfolioPage() {
                 height: `${screenSrc.height}px`,
                 transformOrigin: '0 0',
                 transform: matrix,
-                transition: 'background-color 150ms var(--ease-kiln), border-color 150ms var(--ease-kiln)',
+                animationDelay: `${bay.index * 90}ms`,
+                transition: 'background-color 220ms var(--ease-cinema), border-color 220ms var(--ease-cinema)',
               }}
               className={cn(
-                'flex flex-col justify-between overflow-hidden rounded-none border p-3 text-left text-pure-mat focus-visible:outline-2 focus-visible:outline-pure-mat',
+                'harbor-screen-enter flex flex-col justify-between overflow-hidden rounded-none border p-3 text-left text-pure-mat focus-visible:outline-2 focus-visible:outline-pure-mat',
                 isActive
                   ? 'border-pure-mat/80 bg-cobalt-run'
                   : 'border-thin-flow/45 bg-[#071538]/92 hover:border-pure-mat/70 hover:bg-cobalt-run/90',
@@ -190,26 +193,30 @@ export function PortfolioPage() {
           );
         })}
 
-        {/* 0-degree flat floating callout plaque anchored above active console bay (desktop) */}
+        {/* 0-degree flat floating callout plaque gliding smoothly on GPU transform (desktop) */}
         {!isCompact && (
           <button
             type="button"
             onClick={() => setSelectedProject(activeBayDef.project)}
             style={{
               position: 'absolute',
-              left: `${anchorPxX}px`,
-              top: `${plaquePxY}px`,
-              transform: 'translate(-12%, -100%)',
-              transition: 'left 240ms var(--ease-stage)',
+              left: 0,
+              top: 0,
+              transform: `translate3d(${anchorPxX.toFixed(1)}px, ${plaquePxY.toFixed(1)}px, 0) translate(-12%, -100%)`,
+              transition: metrics.reducedMotion
+                ? 'none'
+                : 'transform 380ms var(--ease-cinema), border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln), color 150ms var(--ease-kiln)',
             }}
-            className="z-20 inline-flex items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-3.5 py-1.5 font-sans text-xs font-semibold tracking-[0.01em] text-ink-black transition-colors duration-150 hover:bg-cobalt-run hover:text-pure-mat focus-visible:outline-2 focus-visible:outline-cobalt-run"
+            className="z-20 inline-flex items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-3.5 py-1.5 font-sans text-xs font-semibold tracking-[0.01em] text-ink-black hover:bg-cobalt-run hover:text-pure-mat focus-visible:outline-2 focus-visible:outline-cobalt-run"
           >
-            <span className="font-mono font-bold">{activeBayDef.code}</span>
-            <span>{activeBayDef.shortTitle}</span>
-            <span aria-hidden="true">·</span>
-            <span>点击展开完整架构剖面</span>
-            <span aria-hidden="true" className="font-mono">
-              ↗
+            <span key={activeBayDef.key} className="harbor-fade-enter inline-flex items-center gap-2">
+              <span className="font-mono font-bold">{activeBayDef.code}</span>
+              <span>{activeBayDef.shortTitle}</span>
+              <span aria-hidden="true">·</span>
+              <span>点击展开完整架构剖面</span>
+              <span aria-hidden="true" className="font-mono">
+                ↗
+              </span>
             </span>
           </button>
         )}
@@ -224,17 +231,23 @@ export function PortfolioPage() {
     const yTop = 0.37 * metrics.plateHeight;
 
     return (
-      <g>
+      <g
+        data-callout-glide="true"
+        style={{
+          transform: `translateX(${x.toFixed(2)}px)`,
+          transition: 'transform 380ms var(--ease-cinema)',
+        }}
+      >
         <line
-          x1={x}
+          x1={0}
           y1={yBottom}
-          x2={x}
+          x2={0}
           y2={yTop}
           stroke="#FFFFFF"
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />
-        <rect x={x - 2.5} y={yBottom - 2.5} width="5" height="5" fill="#FFFFFF" />
+        <rect x={-2.5} y={yBottom - 2.5} width="5" height="5" fill="#FFFFFF" />
       </g>
     );
   };
@@ -248,9 +261,14 @@ export function PortfolioPage() {
       {/* First Viewport: BERTH 01 Tower Command Bridge (hidden in @media print) */}
       <section
         aria-label="BERTH 01 塔楼指挥桥三屏控制台"
-        className="print-hidden relative bg-ink-black text-pure-mat"
+        className="print-hidden relative overflow-hidden bg-ink-black text-pure-mat"
       >
-        <div className={cn(isCompact ? 'bg-ink-black' : 'relative h-dvh min-h-[600px]')}>
+        <div
+          data-lens-stage="true"
+          style={lensDiveStyle}
+          className={cn(isCompact ? 'bg-ink-black' : 'relative h-dvh min-h-[600px]')}
+        >
+          <div className="harbor-lens-enter h-full w-full">
           {isCompact && (
             <HarborTopBar
               coordinate="31°N / BERTH 01 · TOWER DECK"
@@ -286,7 +304,7 @@ export function PortfolioPage() {
                 </div>
 
                 {/* Bottom Command Deck Bar */}
-                <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[68px] items-center justify-between border-t border-pure-mat/20 bg-ink-black/92 px-6">
+                <div className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex h-[68px] items-center justify-between border-t border-pure-mat/20 bg-ink-black/92 px-6">
                   <div className="flex items-center gap-6">
                     <span className="font-sans text-lg font-medium tracking-[0.02em] text-pure-mat">
                       <span className="font-mono font-semibold">BERTH 01</span> — 工程与架构
@@ -357,6 +375,7 @@ export function PortfolioPage() {
               </div>
             </div>
           )}
+          </div>
         </div>
       </section>
 

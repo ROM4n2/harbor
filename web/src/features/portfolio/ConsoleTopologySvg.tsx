@@ -7,9 +7,21 @@ export function ConsoleTopologySvg({ bayIndex, active }: ConsoleTopologySvgProps
   const strokeMain = active ? '#FFFFFF' : '#8EA6DD';
   const strokeDim = active ? 'rgba(255,255,255,0.45)' : 'rgba(142,166,221,0.38)';
   const nodeFill = active ? '#FFFFFF' : '#5882E0';
+  const pulseOpacity = active ? 0.95 : 0.45;
 
   if (bayIndex === 0) {
-    // P01: Radial 443 SNI edge-split topology matching cv-desktop-ref left bay
+    // P01: Radial 443 SNI edge-split topology with live radial telemetry pulses
+    const spokes: Array<[number, number]> = [
+      [120, 16],
+      [168, 28],
+      [184, 60],
+      [166, 94],
+      [120, 104],
+      [74, 94],
+      [56, 60],
+      [72, 28],
+    ];
+
     return (
       <svg aria-hidden="true" viewBox="0 0 240 120" className="h-full w-full">
         <g stroke={strokeDim} strokeWidth="0.9" fill="none">
@@ -17,21 +29,32 @@ export function ConsoleTopologySvg({ bayIndex, active }: ConsoleTopologySvgProps
           <circle cx="120" cy="60" r="24" />
         </g>
         <g stroke={strokeMain} strokeWidth="1.2">
-          {[
-            [120, 16],
-            [168, 28],
-            [184, 60],
-            [166, 94],
-            [120, 104],
-            [74, 94],
-            [56, 60],
-            [72, 28],
-          ].map(([x, y], idx) => (
+          {spokes.map(([x, y], idx) => (
             <g key={idx}>
-              <line x1="120" y1="60" x2={x} y2={y} opacity="0.75" />
+              <line x1="120" y1="60" x2={x} y2={y} opacity="0.65" />
               <circle cx={x} cy={y} r="3.5" fill={nodeFill} stroke={strokeMain} />
             </g>
           ))}
+        </g>
+        {/* Live data signal flow along radial SNI edges */}
+        <g
+          data-topology-pulse="true"
+          stroke="#FFFFFF"
+          strokeWidth="1.8"
+          fill="none"
+          opacity={pulseOpacity}
+        >
+          <path
+            d="M120 60 L120 16 M120 60 L184 60 M120 60 L120 104 M120 60 L56 60"
+            className="harbor-topology-pulse"
+          />
+          <circle
+            cx="120"
+            cy="60"
+            r="44"
+            className="harbor-topology-pulse"
+            style={{ animationDuration: '5.2s' }}
+          />
         </g>
         <rect
           x="104"
@@ -58,14 +81,27 @@ export function ConsoleTopologySvg({ bayIndex, active }: ConsoleTopologySvgProps
   }
 
   if (bayIndex === 1) {
-    // P02: Layered multi-stage Agent ledger & gate flow matching cv-desktop-ref center bay
+    // P02: Layered multi-stage Agent ledger & gate flow with live pipeline pulses
     return (
       <svg aria-hidden="true" viewBox="0 0 240 120" className="h-full w-full">
-        <g stroke={strokeMain} strokeWidth="1.15" fill="none">
+        <g stroke={strokeMain} strokeWidth="1.15" fill="none" opacity="0.7">
           <line x1="120" y1="24" x2="120" y2="96" />
           <line x1="56" y1="60" x2="184" y2="60" />
           <line x1="56" y1="60" x2="56" y2="92" />
           <line x1="184" y1="60" x2="184" y2="92" />
+        </g>
+        <g
+          data-topology-pulse="true"
+          stroke="#FFFFFF"
+          strokeWidth="1.8"
+          fill="none"
+          opacity={pulseOpacity}
+        >
+          <path
+            d="M120 24 L120 96 M56 60 L184 60 L184 92 M56 60 L56 92"
+            className="harbor-topology-pulse"
+            style={{ animationDuration: '3.2s' }}
+          />
         </g>
         {[
           { x: 96, y: 12, w: 48, h: 18, label: 'PLAN' },
@@ -102,7 +138,7 @@ export function ConsoleTopologySvg({ bayIndex, active }: ConsoleTopologySvgProps
     );
   }
 
-  // P03: Mesh anomaly telemetry & sliding-window rate-limit graph matching cv-desktop-ref right bay
+  // P03: Mesh anomaly telemetry & sliding-window rate-limit graph with live mesh pulses
   const nodes: Array<[number, number]> = [
     [60, 26],
     [120, 16],
@@ -149,6 +185,19 @@ export function ConsoleTopologySvg({ bayIndex, active }: ConsoleTopologySvgProps
             y2={nodes[b][1]}
           />
         ))}
+      </g>
+      <g
+        data-topology-pulse="true"
+        stroke="#FFFFFF"
+        strokeWidth="1.6"
+        fill="none"
+        opacity={pulseOpacity}
+      >
+        <path
+          d="M42 62 L98 56 L148 62 L198 64 M60 26 L120 16 L180 28 L176 94 L134 102 L72 98 Z"
+          className="harbor-topology-pulse"
+          style={{ animationDuration: '4.4s' }}
+        />
       </g>
       <g>
         {nodes.map(([x, y], idx) => (

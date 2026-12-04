@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-04T01:30:00+08:00",
+  "generatedAt": "2026-12-04T11:30:00+08:00",
   "title": "Design System: Harbor · Architectural Plate System",
   "seededFrom": {
     "worldId": "harbor-architectural-plate-0px",
@@ -20,8 +20,10 @@
     },
     "motion": [
       { "name": "ease-kiln", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "150ms micro-interactions and button/berth state swaps." },
-      { "name": "ease-stage", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "240ms spotlight dimming, SVG polyline callouts, and 0-deg drawers." },
-      { "name": "reduced-motion", "value": "0ms instant swap under prefers-reduced-motion: reduce", "purpose": "Disables parallax, water ruler cursor, print tilt, and animations." }
+      { "name": "ease-stage", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "240–320ms spotlight dimming and SVG polyline callouts." },
+      { "name": "ease-cinema", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "450–650ms authored spatial arrivals, focal lens-dive, cross-subdomain gate curtains, GPU-gliding plaques, lightbox frame cross-fade, physical prints fan-out, and Step 02 slide-up sheet." },
+      { "name": "ease-exit", "value": "cubic-bezier(0.4, 0, 1, 1)", "purpose": "200–240ms brisk exits for overlays, drawers, and modals (exit faster than entrance)." },
+      { "name": "reduced-motion", "value": "0ms instant swap under prefers-reduced-motion: reduce", "purpose": "Disables lens-dive, curtains, parallax, water ruler cursor, ambient pulses, print tilt, and animations." }
     ]
   },
   "narrative": {

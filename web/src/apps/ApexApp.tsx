@@ -1,33 +1,41 @@
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router';
 import { PortalPage } from '@/features/portfolio/PortalPage';
 import { PortfolioPage } from '@/features/portfolio/PortfolioPage';
+import { TransitionProvider } from '@/shared/stage/TransitionContext';
 
 interface ApexAppProps {
   initialEntries?: string[];
+  transitionMs?: number;
 }
 
-function ApexRoutes() {
+function ApexRoutes({ transitionMs }: { transitionMs?: number }) {
   return (
-    <Routes>
-      <Route path="/" element={<PortalPage />} />
-      <Route path="/cv" element={<PortfolioPage />} />
-      <Route path="*" element={<PortalPage />} />
-    </Routes>
+    <TransitionProvider
+      surface="apex"
+      exitDurationMs={transitionMs}
+      enterDurationMs={transitionMs === 0 ? 0 : undefined}
+    >
+      <Routes>
+        <Route path="/" element={<PortalPage />} />
+        <Route path="/cv" element={<PortfolioPage />} />
+        <Route path="*" element={<PortalPage />} />
+      </Routes>
+    </TransitionProvider>
   );
 }
 
-export function ApexApp({ initialEntries }: ApexAppProps) {
+export function ApexApp({ initialEntries, transitionMs }: ApexAppProps) {
   if (initialEntries) {
     return (
       <MemoryRouter initialEntries={initialEntries}>
-        <ApexRoutes />
+        <ApexRoutes transitionMs={transitionMs} />
       </MemoryRouter>
     );
   }
 
   return (
     <BrowserRouter>
-      <ApexRoutes />
+      <ApexRoutes transitionMs={transitionMs} />
     </BrowserRouter>
   );
 }

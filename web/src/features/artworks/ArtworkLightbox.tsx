@@ -156,18 +156,24 @@ export function ArtworkLightbox({
               className="flex max-h-[62vh] min-h-[280px] items-center justify-center overflow-auto rounded-none border border-pure-mat/15 bg-gallery-void p-4 sm:p-6"
             >
               <div
-                style={{
-                  transform: `scale(${zoom})`,
-                  transformOrigin: 'center center',
-                  transition: 'transform 150ms cubic-bezier(0.2, 0, 0, 1)',
-                }}
-                className="bg-pure-mat p-2.5 sm:p-3.5"
+                key={artwork.id}
+                data-lightbox-artwork-id={artwork.id}
+                className="harbor-lightbox-frame"
               >
-                <img
-                  src={artwork.coverUrl}
-                  alt={artwork.title}
-                  className="block max-h-[52vh] w-auto max-w-full object-contain"
-                />
+                <div
+                  style={{
+                    transform: `scale(${zoom})`,
+                    transformOrigin: 'center center',
+                    transition: 'transform 180ms var(--ease-cinema)',
+                  }}
+                  className="bg-pure-mat p-2.5 sm:p-3.5"
+                >
+                  <img
+                    src={artwork.coverUrl}
+                    alt={artwork.title}
+                    className="block max-h-[52vh] w-auto max-w-full object-contain"
+                  />
+                </div>
               </div>
             </div>
 
@@ -193,7 +199,10 @@ export function ArtworkLightbox({
             )}
           </div>
 
-          <div className="mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div
+            key={artwork.id}
+            className="harbor-fade-enter mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start"
+          >
             <DialogDescription className="max-w-[65ch] text-[15px] leading-[1.72] text-neutral-200">
               {artwork.description}
             </DialogDescription>

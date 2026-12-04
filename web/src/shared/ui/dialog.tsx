@@ -19,7 +19,7 @@ export const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 rounded-none',
+      'harbor-overlay fixed inset-0 z-50 rounded-none',
       tone === 'neutral' ? 'bg-lightbox-bg/92' : 'bg-glassy-sapphire/65',
       className,
     )}
@@ -53,8 +53,8 @@ export const DialogContent = React.forwardRef<
         className={cn(
           'rounded-none focus:outline-none',
           layout === 'drawer'
-            ? 'h-full w-full max-w-2xl overflow-y-auto border-l p-6 sm:p-8'
-            : 'max-h-[92vh] w-full max-w-2xl overflow-y-auto border p-6',
+            ? 'harbor-drawer h-full w-full max-w-2xl overflow-y-auto border-l p-6 sm:p-8'
+            : 'harbor-modal max-h-[92vh] w-full max-w-2xl overflow-y-auto border p-6',
           tone === 'neutral'
             ? 'border-pure-mat/20 bg-lightbox-bg text-pure-mat'
             : 'border-cobalt-run bg-ceramic-paper text-glassy-sapphire',

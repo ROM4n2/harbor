@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { cn } from '@/shared/lib/utils';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
+import { TransitionLink, useHarborTransition } from '@/shared/stage/TransitionContext';
 import {
   ViewportStage,
   useFinePointer,
@@ -139,6 +139,7 @@ function ArtScreenArtworkSvg({ side }: { side: 'front' | 'side' }) {
 export function PortalPage() {
   const isMobile = useIsMobileViewport();
   const [activeBerth, setActiveBerth] = useState<BerthId | null>(null);
+  const { lensDiveStyle } = useHarborTransition();
 
   const plateKey = isMobile ? 'home-mobile' : 'home-desktop';
   const plate = geometryManifest.plates[plateKey];
@@ -186,8 +187,10 @@ export function PortalPage() {
     return (
       <>
         {cvMatrix && (
-          <Link
+          <TransitionLink
             to="/cv"
+            targetSurface="cv"
+            lensOrigin="52% 33%"
             aria-label="BERTH 01 — 工程与架构 /CV 建筑主屏"
             onMouseEnter={() => setActiveBerth('cv')}
             onMouseLeave={() => setActiveBerth(null)}
@@ -201,14 +204,23 @@ export function PortalPage() {
               height: `${cvSrc.height}px`,
               transformOrigin: '0 0',
               transform: cvMatrix,
-              transition: 'opacity 240ms var(--ease-stage), filter 240ms var(--ease-stage)',
+              animationDelay: '90ms',
+              transition: 'opacity 280ms var(--ease-cinema), filter 280ms var(--ease-cinema)',
             }}
             className={cn(
-              'group block overflow-hidden rounded-none bg-cobalt-run text-pure-mat focus-visible:outline-2 focus-visible:outline-pure-mat',
+              'harbor-screen-enter group block overflow-hidden rounded-none bg-cobalt-run text-pure-mat focus-visible:outline-2 focus-visible:outline-pure-mat',
               cvActive && 'z-20 brightness-115',
               cvDimmed && 'opacity-58',
             )}
           >
+            {/* Subtle living architectural telemetry scanline beam sweeping full 420px screen height */}
+            <div
+              data-cv-scanline="true"
+              aria-hidden="true"
+              className="harbor-scanline-beam pointer-events-none absolute inset-0 flex items-start"
+            >
+              <div className="h-7 w-full border-b border-pure-mat/45 bg-pure-mat/10" />
+            </div>
             {/* Inner architectural blueprint hairlines matching reference */}
             <svg
               aria-hidden="true"
@@ -259,12 +271,14 @@ export function PortalPage() {
                 工程架构
               </p>
             </div>
-          </Link>
+          </TransitionLink>
         )}
 
         {artFrontMatrix && (
-          <a
+          <TransitionLink
             href={HARBOR_URLS.art}
+            targetSurface="art"
+            lensOrigin="54% 64%"
             aria-label="BERTH 02 — 视觉作品集 ART. 建筑主屏"
             onMouseEnter={() => setActiveBerth('art')}
             onMouseLeave={() => setActiveBerth(null)}
@@ -278,21 +292,24 @@ export function PortalPage() {
               height: `${artFrontSrc.height}px`,
               transformOrigin: '0 0',
               transform: artFrontMatrix,
-              transition: 'opacity 240ms var(--ease-stage), filter 240ms var(--ease-stage)',
+              animationDelay: '180ms',
+              transition: 'opacity 280ms var(--ease-cinema), filter 280ms var(--ease-cinema)',
             }}
             className={cn(
-              'block overflow-hidden rounded-none focus-visible:outline-2 focus-visible:outline-pure-mat',
+              'harbor-screen-enter block overflow-hidden rounded-none focus-visible:outline-2 focus-visible:outline-pure-mat',
               artActive && 'z-20 brightness-110',
               artDimmed && 'opacity-58',
             )}
           >
             <ArtScreenArtworkSvg side="front" />
-          </a>
+          </TransitionLink>
         )}
 
         {artSideMatrix && (
-          <a
+          <TransitionLink
             href={HARBOR_URLS.art}
+            targetSurface="art"
+            lensOrigin="54% 64%"
             tabIndex={-1}
             aria-hidden="true"
             onMouseEnter={() => setActiveBerth('art')}
@@ -305,10 +322,11 @@ export function PortalPage() {
               height: `${artSideSrc.height}px`,
               transformOrigin: '0 0',
               transform: artSideMatrix,
-              transition: 'opacity 240ms var(--ease-stage), filter 240ms var(--ease-stage)',
+              animationDelay: '180ms',
+              transition: 'opacity 280ms var(--ease-cinema), filter 280ms var(--ease-cinema)',
             }}
             className={cn(
-              'block overflow-hidden rounded-none',
+              'harbor-screen-enter block overflow-hidden rounded-none',
               artActive && 'z-20 brightness-110',
               artDimmed && 'opacity-58',
             )}
@@ -322,7 +340,7 @@ export function PortalPage() {
                 视觉作品集
               </p>
             </div>
-          </a>
+          </TransitionLink>
         )}
       </>
     );
@@ -468,6 +486,8 @@ export function PortalPage() {
       data-active-berth={activeBerth ?? ''}
       className="relative h-dvh w-full overflow-hidden rounded-none bg-glassy-sapphire text-pure-mat"
     >
+      <div data-lens-stage="true" style={lensDiveStyle} className="h-full w-full">
+        <div className="harbor-lens-enter h-full w-full">
       <ViewportStage
         plateSrc={`/${plate.file}`}
         plateWidth={plate.width}
@@ -484,23 +504,26 @@ export function PortalPage() {
           {isMobile ? (
             <header className="pointer-events-auto px-4 pt-3.5 pb-2">
               <div className="flex items-center justify-between gap-3">
-                <Link
+                <TransitionLink
                   to="/"
+                  targetSurface="home"
                   aria-label="HARBOR 首页"
                   className="font-display text-[24px] font-bold uppercase leading-none tracking-[-0.03em] text-pure-mat"
                 >
                   HARBOR
-                </Link>
+                </TransitionLink>
                 <div className="flex items-center gap-2.5">
                   <span className="font-mono text-xs tracking-[0.08em] text-pure-mat/90">
                     31°N
                   </span>
-                  <a
+                  <TransitionLink
                     href={HARBOR_URLS.space}
+                    targetSurface="space"
+                    lensOrigin="88% 8%"
                     className="rounded-none border border-pure-mat/50 bg-glassy-sapphire/45 px-2.5 py-1 font-display text-xs font-bold uppercase tracking-[0.06em] text-pure-mat/85 transition-colors duration-150 hover:border-pure-mat hover:bg-pure-mat hover:text-ink-black"
                   >
                     SPACE.
-                  </a>
+                  </TransitionLink>
                 </div>
               </div>
               <div aria-hidden="true" className="mt-2.5 h-px w-full bg-pure-mat/55" />
@@ -525,11 +548,13 @@ export function PortalPage() {
         <nav
           aria-label="双泊位快捷入口"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-          className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 border-t border-pure-mat/28 bg-glassy-sapphire/88 backdrop-blur-[2px]"
+          className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-0 z-30 border-t border-pure-mat/28 bg-glassy-sapphire/88 backdrop-blur-[2px]"
         >
           <div className="grid grid-cols-1 divide-y divide-pure-mat/25 md:grid-cols-2 md:divide-x md:divide-y-0">
-            <Link
+            <TransitionLink
               to="/cv"
+              targetSurface="cv"
+              lensOrigin="52% 33%"
               onMouseEnter={() => setActiveBerth('cv')}
               onMouseLeave={() => setActiveBerth(null)}
               onFocus={() => setActiveBerth('cv')}
@@ -557,24 +582,26 @@ export function PortalPage() {
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'h-2.5 w-2.5 rounded-none bg-cobalt-run transition-transform duration-150',
+                    'harbor-beacon h-2.5 w-2.5 rounded-none bg-cobalt-run transition-transform duration-150',
                     activeBerth === 'cv' && 'scale-125 bg-pure-mat',
                   )}
                 />
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'inline-block font-mono text-lg leading-none transition-transform duration-150 ease-[var(--ease-kiln)]',
-                    activeBerth === 'cv' && 'translate-x-[3px] -translate-y-[3px]',
+                    'inline-block font-mono text-lg leading-none transition-transform duration-200 ease-[var(--ease-cinema)]',
+                    activeBerth === 'cv' && 'translate-x-[4px] -translate-y-[4px]',
                   )}
                 >
                   ↗
                 </span>
               </span>
-            </Link>
+            </TransitionLink>
 
-            <a
+            <TransitionLink
               href={HARBOR_URLS.art}
+              targetSurface="art"
+              lensOrigin="54% 64%"
               onMouseEnter={() => setActiveBerth('art')}
               onMouseLeave={() => setActiveBerth(null)}
               onFocus={() => setActiveBerth('art')}
@@ -601,16 +628,18 @@ export function PortalPage() {
               <span
                 aria-hidden="true"
                 className={cn(
-                  'inline-block shrink-0 font-mono text-lg leading-none transition-transform duration-150 ease-[var(--ease-kiln)]',
-                  activeBerth === 'art' && 'translate-x-[3px] -translate-y-[3px]',
+                  'inline-block shrink-0 font-mono text-lg leading-none transition-transform duration-200 ease-[var(--ease-cinema)]',
+                  activeBerth === 'art' && 'translate-x-[4px] -translate-y-[4px]',
                 )}
               >
                 ↗
               </span>
-            </a>
+            </TransitionLink>
           </div>
         </nav>
       </ViewportStage>
+        </div>
+      </div>
     </main>
   );
 }
