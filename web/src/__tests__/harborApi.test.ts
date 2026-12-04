@@ -150,4 +150,69 @@ describe('harborApi client, queryClient, and SSOT limits', () => {
 
     await expect(fetchPublicArtworks(controller.signal)).rejects.toBe(abortErr);
   });
+
+  it('rejects uploads when either extension or MIME type is missing or mismatched', () => {
+    const limits: UploadLimits = {
+      max_upload_bytes: 1024,
+      allowed_mime_types: ['image/png', 'image/webp'],
+      allowed_extensions: ['.png', '.webp'],
+      thumb_max_dimension: 640,
+    };
+
+    const emptyMime = new File([new Uint8Array(128)], 'evil.png', { type: '' });
+    expect(validateUploadFile(emptyMime, limits) ?? '').toMatch(/支持|格式/);
+
+    const mismatchedMime = new File([new Uint8Array(128)], 'evil.png', { type: 'text/html' });
+    expect(validateUploadFile(mismatchedMime, limits)).not.toBeNull();
+
+    const okWebp = new File([new Uint8Array(128)], 'good.webp', { type: 'image/webp' });
+    expect(validateUploadFile(okWebp, limits)).toBeNull();
+  });
+
+  it('maps only same-origin, blob, data:image, and relative media URLs', async () => {
+    const base = {
+      title: 'art',
+      description: '',
+      category: 'c',
+      year: 2026,
+      visibility: 'public' as const,
+      tags: [],
+    };
+    const sameOriginUrl = `${window.location.origin}/media/public/b.webp`;
+    const items = [
+      { ...base, id: 'tracker', cover_url: 'https://tracker.example/pixel?id=victim', thumb_url: 'https://tracker.example/t' },
+      { ...base, id: 'relative', cover_url: '/media/public/a.webp' },
+      { ...base, id: 'blob', cover_url: 'blob:https://example.com/uuid' },
+      { ...base, id: 'data', cover_url: 'data:image/webp;base64,AAAA' },
+      { ...base, id: 'same-origin', cover_url: sameOriginUrl },
+      { ...base, id: 'scheme-relative', cover_url: '//tracker.example/pixel' },
+      { ...base, id: 'backslash-relative', cover_url: '/\\tracker.example/pixel' },
+      { ...base, id: 'tab-relative', cover_url: '/\t/tracker.example/pixel' },
+      { ...base, id: 'javascript', cover_url: 'javascript:alert(1)' },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ items, total: items.length }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
+    const result = await fetchPublicArtworks();
+    expect(result.items.map((item) => [item.id, item.coverUrl])).toEqual([
+      ['tracker', ''],
+      ['relative', '/media/public/a.webp'],
+      ['blob', 'blob:https://example.com/uuid'],
+      ['data', 'data:image/webp;base64,AAAA'],
+      ['same-origin', sameOriginUrl],
+      ['scheme-relative', ''],
+      ['backslash-relative', ''],
+      ['tab-relative', ''],
+      ['javascript', ''],
+    ]);
+    expect(result.items[0].thumbUrl).toBe('');
+    expect(result.items[1].thumbUrl).toBe('/media/public/a.webp');
+  });
 });

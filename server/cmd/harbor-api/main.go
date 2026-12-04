@@ -103,20 +103,22 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 		TTL:          cfg.SessionTTL,
 	})
 	limiter := auth.NewLoginLimiter(rdb, cfg.LoginMaxAttempts, cfg.LoginWindow)
+	usernameLimiter := auth.NewUsernameLoginLimiter(rdb)
 	proc := media.NewProcessor(cfg.DecodeConcurrency, cfg.WatermarkText)
 
 	router, err := api.NewRouterChecked(api.Deps{
-		Config:      cfg,
-		Logger:      logger,
-		Querier:     db.New(pool),
-		TxRunner:    &api.PGXTxRunner{Pool: pool},
-		DBPinger:    api.NewPGPinger(pool),
-		RedisPinger: api.NewRedisPinger(rdb),
-		Sessions:    sessions,
-		Limiter:     limiter,
-		Processor:   proc,
-		Store:       store,
-		IPHashSalt:  cfg.SessionSecret,
+		Config:          cfg,
+		Logger:          logger,
+		Querier:         db.New(pool),
+		TxRunner:        &api.PGXTxRunner{Pool: pool},
+		DBPinger:        api.NewPGPinger(pool),
+		RedisPinger:     api.NewRedisPinger(rdb),
+		Sessions:        sessions,
+		Limiter:         limiter,
+		UsernameLimiter: usernameLimiter,
+		Processor:       proc,
+		Store:           store,
+		IPHashSalt:      cfg.SessionSecret,
 	})
 	if err != nil {
 		return fmt.Errorf("configure HTTP router: %w", err)
@@ -178,11 +180,10 @@ func runSeedUser(args []string, lookup config.LookupFunc, stdout, stderr io.Writ
 
 	defaultUser, _ := lookup("HARBOR_SEED_USERNAME")
 	defaultRole, _ := lookup("HARBOR_SEED_ROLE")
-	defaultPass, _ := lookup("HARBOR_SEED_PASSWORD")
+	password, _ := lookup("HARBOR_SEED_PASSWORD")
 
 	username := fs.String("username", defaultUser, "Whitelist username")
 	role := fs.String("role", defaultRole, "Whitelist role (owner|partner)")
-	password := fs.String("password", defaultPass, "Account password")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -191,7 +192,7 @@ func runSeedUser(args []string, lookup config.LookupFunc, stdout, stderr io.Writ
 	if !ok || strings.TrimSpace(dbURL) == "" {
 		return errors.New("missing required configuration HARBOR_DATABASE_URL")
 	}
-	if strings.TrimSpace(*username) == "" || strings.TrimSpace(*role) == "" || *password == "" {
+	if strings.TrimSpace(*username) == "" || strings.TrimSpace(*role) == "" || password == "" {
 		return errors.New("username, role, and password are required")
 	}
 
@@ -204,7 +205,7 @@ func runSeedUser(args []string, lookup config.LookupFunc, stdout, stderr io.Writ
 	}
 	defer pool.Close()
 
-	if err := auth.SeedWhitelistUser(ctx, db.New(pool), *username, *role, *password); err != nil {
+	if err := auth.SeedWhitelistUser(ctx, db.New(pool), *username, *role, password); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "seeded whitelist user %q (%s)\n", strings.TrimSpace(*username), strings.TrimSpace(*role))

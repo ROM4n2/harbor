@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 ENV_FILE="${HARBOR_ENV_FILE:-deploy/compose/.env}"
 BACKUP_WEBHOOK_URL="${HARBOR_BACKUP_WEBHOOK_URL:-}"
@@ -55,19 +56,24 @@ fi
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEST_DIR="${BACKUP_ROOT}/${STAMP}"
 mkdir -p "${DEST_DIR}"
+chmod 700 "${DEST_DIR}"
 
 echo "[INFO] Dumping PostgreSQL database ${HARBOR_POSTGRES_DB}..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-postgres \
   pg_dump -U "${HARBOR_POSTGRES_USER}" -d "${HARBOR_POSTGRES_DB}" --format=custom \
   > "${DEST_DIR}/harbor.pgdump"
+chmod 600 "${DEST_DIR}/harbor.pgdump"
 
 echo "[INFO] Archiving media volume ${MEDIA_VOLUME}..."
-docker run --rm -v "${MEDIA_VOLUME}:/media:ro" -v "${DEST_DIR}:/backup" alpine:3.21 \
+docker run --rm -v "${MEDIA_VOLUME}:/media:ro" -v "${DEST_DIR}:/backup" \
+  alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab \
   tar -czf /backup/media.tar.gz -C /media .
+chmod 600 "${DEST_DIR}/media.tar.gz"
 
 (
   cd "${DEST_DIR}"
   sha256sum harbor.pgdump media.tar.gz > SHA256SUMS
+  chmod 600 SHA256SUMS
   sha256sum -c SHA256SUMS >/dev/null
 )
 
@@ -82,6 +88,7 @@ find "${BACKUP_ROOT}" -mindepth 1 -maxdepth 1 -type d -mtime +"${RETAIN_DAYS}" -
 
 COMPLETED_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 STATUS_TMP="$(mktemp "${BACKUP_ROOT}/.latest-status.json.XXXXXX")"
+chmod 600 "${STATUS_TMP}"
 cat > "${STATUS_TMP}" <<EOF
 {
   "last_verified_backup_utc": "${COMPLETED_UTC}",

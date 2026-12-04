@@ -1,9 +1,19 @@
 package auth
 
 import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/argon2"
 )
+
+func phcWithParams(mem, iter uint32, threads uint8, salt, hash string) string {
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, mem, iter, threads, salt, hash)
+}
 
 func TestHashAndVerifyPassword_Argon2id(t *testing.T) {
 	h1, err := HashPassword("correct-horse-battery-staple")
@@ -54,5 +64,46 @@ func TestVerifyPassword_MalformedPHCAndEmptyPassword(t *testing.T) {
 		if ok || err == nil {
 			t.Fatalf("expected malformed PHC %q to return ok=false and non-nil error, got ok=%v err=%v", encoded, ok, err)
 		}
+	}
+}
+
+func TestVerifyPassword_RejectsExcessivePHCParameters(t *testing.T) {
+	salt := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("s"), 16))
+	hash := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("h"), 32))
+	longSalt := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("s"), maxArgonSaltLen+1))
+	longHash := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("h"), maxArgonHashLen+1))
+
+	cases := []string{
+		phcWithParams(4294967295, 3, 2, salt, hash),
+		phcWithParams(maxArgonMemoryKiB+1, 3, 2, salt, hash),
+		phcWithParams(65536, 4294967295, 2, salt, hash),
+		phcWithParams(65536, maxArgonTime+1, 2, salt, hash),
+		phcWithParams(65536, 3, 255, salt, hash),
+		phcWithParams(65536, 3, maxArgonThreads+1, salt, hash),
+		phcWithParams(65536, 3, 2, longSalt, hash),
+		phcWithParams(65536, 3, 2, salt, longHash),
+	}
+	for _, encoded := range cases {
+		ok, err := VerifyPassword("anything", encoded)
+		if ok || !errors.Is(err, ErrInvalidPasswordHash) {
+			t.Fatalf("expected PHC %q to be rejected as invalid, got ok=%v err=%v", encoded, ok, err)
+		}
+	}
+}
+
+func TestParseArgon2idPHC_AcceptsDocumentedUpperBounds(t *testing.T) {
+	salt := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("s"), 64))
+	hash := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("h"), 128))
+	encoded := phcWithParams(256*1024, 10, 8, salt, hash)
+
+	mem, iter, threads, gotSalt, gotHash, err := parseArgon2idPHC(encoded)
+	if err != nil {
+		t.Fatalf("expected boundary PHC to parse, got %v", err)
+	}
+	if mem != 256*1024 || iter != 10 || threads != 8 {
+		t.Fatalf("parsed params = (%d,%d,%d), want (262144,10,8)", mem, iter, threads)
+	}
+	if len(gotSalt) != 64 || len(gotHash) != 128 {
+		t.Fatalf("parsed salt/hash lengths = (%d,%d), want (64,128)", len(gotSalt), len(gotHash))
 	}
 }

@@ -191,7 +191,7 @@ func (s *SessionStore) RevokeAllForUser(ctx context.Context, userID uuid.UUID) e
 	return nil
 }
 
-// SetSessionCookie writes an HttpOnly, SameSite=Lax signed session cookie.
+// SetSessionCookie writes an HttpOnly, SameSite=Strict signed session cookie.
 func (s *SessionStore) SetSessionCookie(w http.ResponseWriter, sessionID string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.cfg.CookieName,
@@ -201,7 +201,7 @@ func (s *SessionStore) SetSessionCookie(w http.ResponseWriter, sessionID string)
 		MaxAge:   int(s.cfg.TTL.Seconds()),
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 	})
 }
 
@@ -216,7 +216,7 @@ func (s *SessionStore) ClearSessionCookie(w http.ResponseWriter) {
 		Expires:  time.Unix(0, 0).UTC(),
 		HttpOnly: true,
 		Secure:   s.cfg.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
 	})
 }
 

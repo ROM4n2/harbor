@@ -96,7 +96,7 @@ func TestSessionStore_CookiesAndTampering(t *testing.T) {
 		t.Fatalf("expected 1 Set-Cookie, got %d", len(cookies))
 	}
 	c := cookies[0]
-	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie security flags missing: HttpOnly=%v Secure=%v SameSite=%v", c.HttpOnly, c.Secure, c.SameSite)
 	}
 
@@ -117,8 +117,8 @@ func TestSessionStore_CookiesAndTampering(t *testing.T) {
 	recClear := httptest.NewRecorder()
 	store.ClearSessionCookie(recClear)
 	cleared := recClear.Result().Cookies()[0]
-	if cleared.MaxAge != -1 || cleared.Value != "" {
-		t.Fatalf("expected cleared cookie MaxAge=-1 and empty value, got %+v", cleared)
+	if cleared.MaxAge != -1 || cleared.Value != "" || cleared.SameSite != http.SameSiteStrictMode {
+		t.Fatalf("expected cleared cookie MaxAge=-1, empty value, SameSite=Strict; got %+v", cleared)
 	}
 }
 

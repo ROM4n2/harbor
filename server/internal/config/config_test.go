@@ -1,6 +1,9 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -8,10 +11,10 @@ import (
 
 func baseEnv() map[string]string {
 	return map[string]string{
-		"HARBOR_DATABASE_URL":  "postgres://harbor:pass@harbor-postgres:5432/harbor?sslmode=disable",
-		"HARBOR_REDIS_ADDR":    "harbor-redis:6379",
+		"HARBOR_DATABASE_URL":   "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=verify-full&sslrootcert=/etc/harbor/certs/ca.crt",
+		"HARBOR_REDIS_ADDR":     "harbor-redis:6379",
 		"HARBOR_SESSION_SECRET": "0123456789abcdef0123456789abcdef",
-		"HARBOR_COOKIE_DOMAIN": "space.xn--my-qc1d4t.world",
+		"HARBOR_COOKIE_DOMAIN":  "space.xn--my-qc1d4t.world",
 	}
 }
 
@@ -131,5 +134,96 @@ func TestLoadFromEnv_OverridesAndValidation(t *testing.T) {
 		if _, err := LoadFromEnv(mapLookup(bad)); err == nil {
 			t.Fatalf("expected error for %s=%s", tc.key, tc.val)
 		}
+	}
+}
+
+func readEnvExample(t *testing.T) map[string]string {
+	t.Helper()
+	data, err := os.ReadFile("../../../deploy/compose/.env.example")
+	if err != nil {
+		t.Fatalf("read .env.example: %v", err)
+	}
+	env := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if key, value, ok := strings.Cut(line, "="); ok {
+			env[strings.TrimSpace(key)] = strings.TrimSpace(value)
+		}
+	}
+	return env
+}
+
+func randomSessionSecret(t *testing.T) string {
+	t.Helper()
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatalf("generate session secret: %v", err)
+	}
+	return hex.EncodeToString(buf)
+}
+
+func TestLoadFromEnv_RejectsEnvExamplePlaceholders(t *testing.T) {
+	env := readEnvExample(t)
+	env["HARBOR_REDIS_ADDR"] = "harbor-redis:6379"
+	env["HARBOR_DATABASE_URL"] = "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=verify-full&sslrootcert=/etc/harbor/certs/ca.crt"
+	env["HARBOR_POSTGRES_PASSWORD"] = "test-db-password"
+	secret := env["HARBOR_SESSION_SECRET"]
+	if !strings.HasPrefix(secret, "change-me-") || len(secret) < MinSessionSecretBytes {
+		t.Fatalf("unexpected .env.example session secret fixture: %q", secret)
+	}
+	if _, err := LoadFromEnv(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "HARBOR_SESSION_SECRET") {
+		t.Fatalf("expected .env.example placeholder secret to fail startup, got %v", err)
+	}
+}
+
+func TestLoadFromEnv_RequiresVerifiedTLSAndRealSecrets(t *testing.T) {
+	valid := baseEnv()
+	valid["HARBOR_SESSION_SECRET"] = randomSessionSecret(t)
+	if _, err := LoadFromEnv(mapLookup(valid)); err != nil {
+		t.Fatalf("expected verify-full DSN with CA and random secret to pass, got %v", err)
+	}
+
+	cases := []struct {
+		name string
+		dsn  string
+		want string
+	}{
+		{"disable", "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=disable", "sslmode"},
+		{"require", "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=require", "sslmode"},
+		{"missing_mode", "postgres://harbor:test-db-password@harbor-postgres:5432/harbor", "sslmode"},
+		{"no_ca", "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=verify-full", "sslrootcert"},
+		{"placeholder_password", "postgres://harbor:change-me-db-password@harbor-postgres:5432/harbor?sslmode=verify-full&sslrootcert=/etc/harbor/certs/ca.crt", "password"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := baseEnv()
+			env["HARBOR_DATABASE_URL"] = tc.dsn
+			_, err := LoadFromEnv(mapLookup(env))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected error mentioning %q, got %v", tc.want, err)
+			}
+		})
+	}
+
+	for _, secret := range []string{
+		"change-me-generate-at-least-32-bytes",
+		"replace-with-a-long-placeholder-secret-32b",
+		"<generate-a-real-secret-at-least-32-bytes>",
+	} {
+		env := baseEnv()
+		env["HARBOR_SESSION_SECRET"] = secret
+		_, err := LoadFromEnv(mapLookup(env))
+		if err == nil || !strings.Contains(err.Error(), "HARBOR_SESSION_SECRET") {
+			t.Fatalf("expected placeholder secret %q to fail startup, got %v", secret, err)
+		}
+	}
+
+	env := baseEnv()
+	env["HARBOR_POSTGRES_PASSWORD"] = "replace-with-strong-postgres-password"
+	if _, err := LoadFromEnv(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "HARBOR_POSTGRES_PASSWORD") {
+		t.Fatalf("expected placeholder HARBOR_POSTGRES_PASSWORD to fail startup, got %v", err)
 	}
 }
