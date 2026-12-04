@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Audit host prerequisites required by the non-root Harbor containers.
+
+Run this on the VPS before switching containers. It answers one question that
+no CI gate can: given the files and sysctls that already exist on this machine,
+can uid 101 (nginx), uid 100 (harbor) and uid 70 (postgres) actually read or
+write what their containers will mount?
+
+``--self-test`` exercises the permission model against synthetic stat values,
+so CI can gate the logic itself without a privileged host.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SYSCTL_PATH = Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
+BITS = {"r": 0o4, "w": 0o2, "x": 0o1}
+
+
+@dataclass(frozen=True)
+class Actor:
+    name: str
+    uid: int
+    gid: int
+
+
+@dataclass(frozen=True)
+class Need:
+    scope: str   # "host" = absolute path under --root, "repo" = path under --repo
+    rel: str
+    actor: Actor
+    want: str
+    why: str
+
+
+NGINX = Actor("nginx", 101, 101)
+HARBOR = Actor("harbor", 100, 101)
+POSTGRES = Actor("postgres", 70, 70)
+
+NEEDS = (
+    Need("host", "opt/harbor/certs", NGINX, "x", "edge certificate directory must be traversable"),
+    Need("host", "opt/harbor/certs/privkey.pem", NGINX, "r", "TLS private key must be readable"),
+    Need("host", "opt/harbor/certs/fullchain.pem", NGINX, "r", "TLS certificate must be readable"),
+    Need("host", "opt/harbor/certs/db", POSTGRES, "x", "postgres must enter the DB certificate directory"),
+    Need("host", "opt/harbor/certs/db", HARBOR, "x", "api must enter the DB certificate directory"),
+    Need("host", "opt/harbor/certs/db/server.key", POSTGRES, "r", "postgres needs its TLS key readable"),
+    Need("host", "opt/harbor/certs/db/ca.crt", POSTGRES, "r", "postgres needs the CA bundle readable"),
+    Need("host", "opt/harbor/certs/db/ca.crt", HARBOR, "r", "api needs the CA bundle for verify-full"),
+    Need("repo", "deploy/nginx/nginx.conf", NGINX, "r", "bind-mounted nginx.conf must be readable"),
+    Need("repo", "deploy/nginx/http.conf.template", NGINX, "r", "http template must be readable"),
+    Need("repo", "deploy/nginx/stream.conf.template", NGINX, "r", "stream template must be readable"),
+    Need("repo", "logs/nginx", NGINX, "wx", "nginx writes access.log and error.log here"),
+)
+
+
+def granted_bits(mode: int, actor: Actor, owner: int, group: int) -> int:
+    """Return the permission triplet that applies to ``actor``."""
+    if actor.uid == owner:
+        return (mode >> 6) & 0o7
+    if actor.gid == group:
+        return (mode >> 3) & 0o7
+    return mode & 0o7
+
+
+def needed_bits(spec: str) -> int:
+    total = 0
+    for letter in spec:
+        total |= BITS[letter]
+    return total
+
+
+def satisfied(mode: int, actor: Actor, owner: int, group: int, spec: str) -> bool:
+    """True when ``actor`` holds every permission in ``spec`` on this inode."""
+    return granted_bits(mode, actor, owner, group) & needed_bits(spec) == needed_bits(spec)
+
+
+def traversable(path: Path, actor: Actor) -> bool:
+    """Every ancestor must be searchable by ``actor`` for the path to be usable."""
+    current = path
+    while True:
+        info = current.stat()
+        if not satisfied(info.st_mode, actor, info.st_uid, info.st_gid, "x"):
+            return False
+        if current.parent == current:
+            return True
+        current = current.parent
+
+
+def describe(info) -> str:
+    return (f"mode={oct(info.st_mode & 0o777)} "
+            f"owner={info.st_uid}:{info.st_gid}")
+
+
+def audit(need: Need, base: Path, issues: list[str]) -> None:
+    target = base / need.rel
+    if not target.exists():
+        issues.append(f"[MISSING] {need.rel}: {need.why}")
+        return
+    if not traversable(target, need.actor):
+        issues.append(f"[TRAVERSE] {need.rel}: {need.actor.name} cannot search a parent directory")
+        return
+    info = target.stat()
+    if not satisfied(info.st_mode, need.actor, info.st_uid, info.st_gid, need.want):
+        issues.append(f"[PERM] {need.rel}: {need.actor.name}(uid={need.actor.uid}) "
+                      f"needs '{need.want}' but {describe(info)}")
+
+
+def port_start(sysctl_file: Path) -> int | None:
+    try:
+        return int(sysctl_file.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def collect(root: Path, repo: Path, sysctl_file: Path) -> list[str]:
+    issues: list[str] = []
+    for need in NEEDS:
+        audit(need, root if need.scope == "host" else repo, issues)
+    value = port_start(sysctl_file)
+    if value is None:
+        issues.append(f"[SYSCTL] cannot read net.ipv4.ip_unprivileged_port_start from {sysctl_file}")
+    elif value > 80:
+        issues.append(f"[SYSCTL] net.ipv4.ip_unprivileged_port_start={value} blocks non-root "
+                      "nginx from binding 443; set it to 80")
+    return issues
+
+
+def self_test() -> bool:
+    cases = (
+        # mode, actor, owner, group, spec, expected
+        (0o640, NGINX, 0, 101, "r", True),
+        (0o640, NGINX, 0, 0, "r", False),
+        (0o644, NGINX, 0, 0, "r", True),
+        (0o600, NGINX, 0, 0, "r", False),
+        (0o700, NGINX, 0, 0, "x", False),
+        (0o755, NGINX, 0, 0, "x", True),
+        (0o750, HARBOR, 0, 101, "x", True),
+        (0o750, NGINX, 0, 0, "x", False),
+        (0o640, HARBOR, 100, 101, "r", True),
+        (0o770, NGINX, 0, 101, "wx", True),
+        (0o775, NGINX, 0, 0, "wx", False),
+    )
+    failures = [
+        f"mode={oct(mode)} actor={actor.name} owner={owner}:{group} want={spec} -> {got}, expected {want}"
+        for mode, actor, owner, group, spec, want in cases
+        for got in (satisfied(mode, actor, owner, group, spec),)
+        if got != want
+    ]
+    for line in failures:
+        print(f"[FAIL] {line}", file=sys.stderr)
+    if failures:
+        return False
+    print(f"[PASS] permission model self-test ({len(cases)} cases)")
+    return True
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default="/", help="host filesystem root (for drills)")
+    parser.add_argument("--repo", default=str(ROOT), help="repository checkout path")
+    parser.add_argument("--sysctl-file", default=str(SYSCTL_PATH))
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return 0 if self_test() else 1
+
+    issues = collect(Path(args.root), Path(args.repo), Path(args.sysctl_file))
+    for issue in issues:
+        print(issue, file=sys.stderr)
+    if issues:
+        print(f"[FAIL] {len(issues)} host prerequisite(s) unmet", file=sys.stderr)
+        return 1
+    print("[PASS] host prerequisites satisfied for nginx(101), harbor(100) and postgres(70)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
