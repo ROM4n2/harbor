@@ -213,6 +213,40 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
 }
 
 /* ============================================================================
+ * Mobile art. Fair-Faced Concrete Gallery Wall (100% Achromatic Zero-Blue Grey)
+ * Matches harbor-redesign-pack/design-refs/art-mobile-ref.jpg
+ * ============================================================================ */
+
+.art-concrete-wall {
+  background-color: #4a4a4a;
+  background-image:
+    /* Staggered board-formed architectural concrete panels, refined recessed tie-rod cones & achromatic mineral grain */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='220' viewBox='0 0 240 220'%3E%3Cdefs%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' seed='17' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.022' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3C/defs%3E%3Crect width='240' height='220' fill='%234f4f4f'/%3E%3Crect width='240' height='220' filter='url(%23m)' opacity='0.34'/%3E%3Crect width='240' height='220' filter='url(%23g)' opacity='0.18'/%3E%3Cpath d='M0 .5H240M.5 0V220M120.5 0V220' stroke='%23161616' stroke-opacity='0.38' stroke-width='1'/%3E%3Cpath d='M0 1.5H240M1.5 0V220M121.5 0V220' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1'/%3E%3Cg fill='%23292929' fill-opacity='0.78' stroke='%23141414' stroke-opacity='0.65' stroke-width='0.8'%3E%3Ccircle cx='30' cy='38' r='2.3'/%3E%3Ccircle cx='90' cy='38' r='2.3'/%3E%3Ccircle cx='150' cy='38' r='2.3'/%3E%3Ccircle cx='210' cy='38' r='2.3'/%3E%3Ccircle cx='30' cy='110' r='2.3'/%3E%3Ccircle cx='90' cy='110' r='2.3'/%3E%3Ccircle cx='150' cy='110' r='2.3'/%3E%3Ccircle cx='210' cy='110' r='2.3'/%3E%3Ccircle cx='30' cy='182' r='2.3'/%3E%3Ccircle cx='90' cy='182' r='2.3'/%3E%3Ccircle cx='150' cy='182' r='2.3'/%3E%3Ccircle cx='210' cy='182' r='2.3'/%3E%3C/g%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.14' stroke-width='0.65'%3E%3Cpath d='M28.1 39.4a2.3 2.3 0 0 0 3.8 0M88.1 39.4a2.3 2.3 0 0 0 3.8 0M148.1 39.4a2.3 2.3 0 0 0 3.8 0M208.1 39.4a2.3 2.3 0 0 0 3.8 0M28.1 111.4a2.3 2.3 0 0 0 3.8 0M88.1 111.4a2.3 2.3 0 0 0 3.8 0M148.1 111.4a2.3 2.3 0 0 0 3.8 0M208.1 111.4a2.3 2.3 0 0 0 3.8 0M28.1 183.4a2.3 2.3 0 0 0 3.8 0M88.1 183.4a2.3 2.3 0 0 0 3.8 0M148.1 183.4a2.3 2.3 0 0 0 3.8 0M208.1 183.4a2.3 2.3 0 0 0 3.8 0'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 220px;
+  background-position: -42px 16px;
+  background-repeat: repeat;
+}
+
+.art-concrete-spotlight {
+  background-image:
+    /* Overhead neutral museum track spotlight centered on active frame */
+    radial-gradient(
+      ellipse 78% 50% at 50% 42%,
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0.06) 44%,
+      rgba(14, 14, 14, 0.42) 82%,
+      rgba(10, 10, 10, 0.72) 100%
+    ),
+    /* Top subtle ceiling falloff ensuring 48px header contrast without opaque bar */
+    linear-gradient(
+      to bottom,
+      rgba(10, 10, 10, 0.56) 0%,
+      rgba(10, 10, 10, 0.14) 13%,
+      rgba(10, 10, 10, 0) 28%
+    );
+}
+
+/* ============================================================================
  * Harbor Cinematic Motion Choreography (450–650ms arrivals, brisk 200–240ms exits)
  * Pure GPU-composited transform / opacity / clip-path / stroke-dashoffset
  * ============================================================================ */
@@ -425,6 +459,19 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
   animation: harbor-screen-boot 520ms var(--ease-cinema) backwards;
 }
 
+@keyframes harbor-wall-mount {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.harbor-wall-mount {
+  animation: harbor-wall-mount 460ms var(--ease-stage) backwards;
+}
+
 .harbor-dock-enter {
   animation: harbor-dock-rise 520ms var(--ease-cinema) 140ms backwards;
 }
@@ -496,6 +543,14 @@ html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
     animation-iteration-count: 1 !important;
     transition-delay: 0ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* Museum focus lightbox degrades cleanly to 120ms pure opacity fade under reduced motion */
+  [data-focus-fade='true'] {
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+    transition-timing-function: linear !important;
+    transition-delay: 0ms !important;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QueryClientProvider, useQuery, type QueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import {
@@ -6,7 +6,15 @@ import {
   ArtworkGallery,
   filterPublicArtworks,
 } from '@/features/artworks/ArtworkGallery';
-import { ArtworkLightbox } from '@/features/artworks/ArtworkLightbox';
+import { ArtworkLightbox, type FocusStagePhase } from '@/features/artworks/ArtworkLightbox';
+import { MobileArtWall } from '@/features/artworks/MobileArtWall';
+import {
+  computeCameraOriginPercent,
+  quadCenter,
+  quadToBoundingRect,
+  type ArtworkFocusOrigin,
+  type FocusRect,
+} from '@/features/artworks/focusOrigin';
 import { HarborApiError, fetchPublicArtworks } from '@/shared/api/harborApi';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
@@ -18,15 +26,47 @@ import {
   type StageMetrics,
 } from '@/shared/stage/ViewportStage';
 import { geometryManifest } from '@/shared/stage/geometry';
-import { computeHomographyMatrix3d, denormalizeCorners } from '@/shared/stage/homography';
+import {
+  computeHomographyMatrix3d,
+  denormalizeCorners,
+  type QuadCorners,
+} from '@/shared/stage/homography';
 import type { ArtworkItem } from '@/shared/types/content';
 
+const WALL_MULTIPLY_SHADE =
+  'linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.22) 100%)';
+
+const MUSEUM_FRAME_SHADOW =
+  '0 2px 5px rgba(0, 0, 0, 0.85), 0 10px 24px rgba(0, 0, 0, 0.55)';
+
 const WALL_SLOT_ORDER = [
-  { key: 'slot_01_foreground_left', shortId: 'slot_01', padClass: 'p-6', src: { width: 320, height: 420 } },
-  { key: 'slot_02_midground_plinth', shortId: 'slot_02', padClass: 'p-3.5', src: { width: 180, height: 260 } },
-  { key: 'slot_03_deep_center', shortId: 'slot_03', padClass: 'p-3', src: { width: 160, height: 200 } },
-  { key: 'slot_04_far_back', shortId: 'slot_04', padClass: 'p-2.5', src: { width: 140, height: 170 } },
+  {
+    key: 'slot_01_foreground_left',
+    shortId: 'slot_01',
+    padClass: 'p-7',
+    matBg: '#F6F6F4',
+    // True 3D physical frame proportion on the angled left corridor wall (~4:3 landscape)
+    src: { width: 480, height: 360 },
+  },
+  {
+    key: 'slot_02_midground_plinth',
+    shortId: 'slot_02',
+    padClass: 'p-5',
+    matBg: '#F3F3F1',
+    // True 3D physical frame proportion on the angled midground plinth (~4:5 portrait)
+    src: { width: 300, height: 380 },
+  },
+  {
+    key: 'slot_03_deep_center',
+    shortId: 'slot_03',
+    padClass: 'p-5',
+    matBg: '#F0F0EE',
+    // True 3D physical frame proportion on the straight-facing deep center wall (~1:1 square)
+    src: { width: 300, height: 310 },
+  },
 ] as const;
+
+const MUSEUM_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 function useIsCompactViewport(): boolean {
   const [compact, setCompact] = useState<boolean>(() => {
@@ -50,13 +90,38 @@ function useIsCompactViewport(): boolean {
   return compact;
 }
 
-function ArtGalleryShell() {
+function readNaturalAspect(el: Element | null | undefined): number | undefined {
+  const img = el?.querySelector('img');
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    return img.naturalWidth / img.naturalHeight;
+  }
+  return undefined;
+}
+
+interface ArtGalleryShellProps {
+  transitionMs?: number;
+}
+
+function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const isCompact = useIsCompactViewport();
   const reducedMotion = usePrefersReducedMotion();
   const { lensDiveStyle } = useHarborTransition();
+
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
+  const [focusOrigin, setFocusOrigin] = useState<ArtworkFocusOrigin | null>(null);
+  const [focusPhase, setFocusPhase] = useState<FocusStagePhase>('idle');
+  const [focusedArtworkId, setFocusedArtworkId] = useState<string | null>(null);
+  const [cameraOrigin, setCameraOrigin] = useState<string>('50% 50%');
+  const [cameraDollyActive, setCameraDollyActive] = useState<boolean>(false);
+
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY);
+
+  const stageSectionRef = useRef<HTMLElement | null>(null);
+  const baseStageRectsRef = useRef<{ stageRect: FocusRect; planeRect: FocusRect } | null>(null);
+  const wallButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const mobileFrameRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const archiveCardRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['public-artworks'],
@@ -64,12 +129,22 @@ function ArtGalleryShell() {
   });
 
   const publicArtworks = useMemo(() => filterPublicArtworks(data?.items ?? []), [data?.items]);
-  const featuredArtworks = publicArtworks.slice(0, WALL_SLOT_ORDER.length);
+  const featuredArtworks = useMemo(
+    () => publicArtworks.slice(0, WALL_SLOT_ORDER.length),
+    [publicArtworks],
+  );
   const categories = useMemo(
     () => [ALL_CATEGORY, ...Array.from(new Set(publicArtworks.map((item) => item.category)))],
     [publicArtworks],
   );
   const safeCategory = categories.includes(selectedCategory) ? selectedCategory : ALL_CATEGORY;
+  const mobileFilteredArtworks = useMemo(
+    () =>
+      safeCategory === ALL_CATEGORY
+        ? publicArtworks
+        : publicArtworks.filter((item) => item.category === safeCategory),
+    [publicArtworks, safeCategory],
+  );
 
   const errorMessage =
     error instanceof HarborApiError
@@ -88,6 +163,157 @@ function ArtGalleryShell() {
   const activeArtwork = safeActiveIdx >= 0 ? featuredArtworks[safeActiveIdx] : null;
   const activeWallSlot = safeActiveIdx >= 0 ? WALL_SLOT_ORDER[safeActiveIdx] : null;
 
+  const registerMobileFrameRef = useCallback(
+    (artworkId: string, el: HTMLButtonElement | null) => {
+      if (el) {
+        mobileFrameRefs.current.set(artworkId, el);
+      } else {
+        mobileFrameRefs.current.delete(artworkId);
+      }
+    },
+    [],
+  );
+
+  const registerArchiveCardRef = useCallback((artworkId: string, el: HTMLElement | null) => {
+    if (el) {
+      archiveCardRefs.current.set(artworkId, el);
+    } else {
+      archiveCardRefs.current.delete(artworkId);
+    }
+  }, []);
+
+  const captureUnscaledDesktopStage = useCallback((): {
+    stageRect: FocusRect;
+    planeRect: FocusRect;
+  } | null => {
+    const section = stageSectionRef.current;
+    if (!section) return null;
+    const plane = section.querySelector<HTMLElement>('[data-stage-plane="true"]');
+    if (!plane) return null;
+    const sr = section.getBoundingClientRect();
+    const pr = plane.getBoundingClientRect();
+    if (sr.width <= 0 || pr.width <= 0) return null;
+    return {
+      stageRect: { left: sr.left, top: sr.top, width: sr.width, height: sr.height },
+      planeRect: { left: pr.left, top: pr.top, width: pr.width, height: pr.height },
+    };
+  }, []);
+
+  const buildWallSlotOrigin = useCallback(
+    (
+      slotIdx: number,
+      artworkId: string,
+      rects: { stageRect: FocusRect; planeRect: FocusRect } | null,
+    ): ArtworkFocusOrigin | null => {
+      const slotDef = WALL_SLOT_ORDER[slotIdx];
+      if (!slotDef || !rects) return null;
+      const spec = plate.wall_slots[slotDef.key];
+      const [tl, tr, br, bl] = spec.corners;
+      const quadCorners: QuadCorners = [
+        [rects.planeRect.left + tl[0] * rects.planeRect.width, rects.planeRect.top + tl[1] * rects.planeRect.height],
+        [rects.planeRect.left + tr[0] * rects.planeRect.width, rects.planeRect.top + tr[1] * rects.planeRect.height],
+        [rects.planeRect.left + br[0] * rects.planeRect.width, rects.planeRect.top + br[1] * rects.planeRect.height],
+        [rects.planeRect.left + bl[0] * rects.planeRect.width, rects.planeRect.top + bl[1] * rects.planeRect.height],
+      ];
+      return {
+        rect: quadToBoundingRect(quadCorners),
+        quadCorners,
+        center: quadCenter(quadCorners),
+        aspectRatio: readNaturalAspect(wallButtonRefs.current.get(artworkId)),
+        source: 'wall-slot',
+      };
+    },
+    [plate.wall_slots],
+  );
+
+  const getOriginForArtwork = useCallback(
+    (artworkId: string): ArtworkFocusOrigin | null => {
+      if (isCompact) {
+        const el = mobileFrameRefs.current.get(artworkId);
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        return {
+          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
+          aspectRatio: readNaturalAspect(el),
+          source: 'mobile-wall',
+        };
+      }
+
+      // Desktop: if artwork is hung on the concrete wall AND stage is visible in viewport, return exact perspective quad
+      const wallIdx = featuredArtworks.findIndex((item) => item.id === artworkId);
+      const baseRects = baseStageRectsRef.current ?? captureUnscaledDesktopStage();
+      if (
+        wallIdx >= 0 &&
+        baseRects &&
+        baseRects.stageRect.top < window.innerHeight * 0.75 &&
+        baseRects.stageRect.top + baseRects.stageRect.height > window.innerHeight * 0.25
+      ) {
+        return buildWallSlotOrigin(wallIdx, artworkId, baseRects);
+      }
+
+      const cardEl = archiveCardRefs.current.get(artworkId);
+      if (cardEl) {
+        const rect = cardEl.getBoundingClientRect();
+        return {
+          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+          center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
+          aspectRatio: readNaturalAspect(cardEl),
+          source: 'archive-card',
+        };
+      }
+
+      return null;
+    },
+    [buildWallSlotOrigin, captureUnscaledDesktopStage, featuredArtworks, isCompact],
+  );
+
+  const openWallSlotFocus = (artwork: ArtworkItem, slotIdx: number) => {
+    const baseRects = captureUnscaledDesktopStage();
+    baseStageRectsRef.current = baseRects;
+    const origin = buildWallSlotOrigin(slotIdx, artwork.id, baseRects);
+    if (origin && baseRects) {
+      setCameraOrigin(computeCameraOriginPercent(origin.center, baseRects.stageRect));
+      setCameraDollyActive(true);
+    } else {
+      setCameraDollyActive(false);
+    }
+    setFocusOrigin(origin);
+    setSelectedArtwork(artwork);
+  };
+
+  const openFlatFocus = (artwork: ArtworkItem, origin?: ArtworkFocusOrigin) => {
+    baseStageRectsRef.current = isCompact ? null : captureUnscaledDesktopStage();
+    setCameraDollyActive(false);
+    setFocusOrigin(origin ?? null);
+    setSelectedArtwork(artwork);
+  };
+
+  const handleFocusPhaseChange = useCallback(
+    (nextPhase: FocusStagePhase, activeId: string | null) => {
+      setFocusPhase(nextPhase);
+      setFocusedArtworkId(activeId);
+
+      if (nextPhase === 'exiting' && activeId && !isCompact && baseStageRectsRef.current) {
+        const wallIdx = featuredArtworks.findIndex((item) => item.id === activeId);
+        if (wallIdx >= 0) {
+          const exitOrigin = buildWallSlotOrigin(wallIdx, activeId, baseStageRectsRef.current);
+          if (exitOrigin) {
+            setCameraOrigin(
+              computeCameraOriginPercent(exitOrigin.center, baseStageRectsRef.current.stageRect),
+            );
+          }
+        }
+      }
+
+      if (nextPhase === 'idle') {
+        setCameraDollyActive(false);
+        baseStageRectsRef.current = null;
+      }
+    },
+    [buildWallSlotOrigin, featuredArtworks, isCompact],
+  );
+
   const scrollToStream = (category?: string) => {
     if (category) {
       setSelectedCategory(category);
@@ -96,10 +322,23 @@ function ArtGalleryShell() {
     el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
+  const focusActive = focusPhase === 'entering' || focusPhase === 'open';
+  const focusTransitionMs = reducedMotion ? 120 : focusPhase === 'exiting' ? 320 : 380;
+
+  // Desktop camera dolly transform (pure GPU transform only; brightness/blur handled via backdrop opacity veil)
+  const desktopCameraZoomed = !isCompact && !reducedMotion && cameraDollyActive && focusActive;
+  const desktopCameraStyle: React.CSSProperties = {
+    transformOrigin: cameraOrigin,
+    transform: desktopCameraZoomed ? 'scale(1.32)' : 'scale(1)',
+    transition: reducedMotion
+      ? 'none'
+      : `transform ${focusPhase === 'exiting' ? 320 : 380}ms ${MUSEUM_EASE}`,
+    willChange: cameraDollyActive ? 'transform' : undefined,
+  };
+
   const renderWallOverlay = (metrics: StageMetrics) => {
     if (featuredArtworks.length === 0) return null;
 
-    // Active artwork museum plaque coordinates (positioned cleanly in neutral concrete floor space)
     const activeCorners = activeWallSlot ? plate.wall_slots[activeWallSlot.key].corners : null;
     const plaqueX = activeCorners
       ? Math.min(0.68, activeCorners[2][0] + 0.072) * metrics.renderedW
@@ -118,16 +357,24 @@ function ArtGalleryShell() {
             denormalizeCorners(spec.corners, metrics.renderedW, metrics.renderedH),
           );
           if (!matrix) return null;
+          const isFocusedHidden = focusPhase !== 'idle' && focusedArtworkId === artwork.id;
 
           return (
             <button
               key={artwork.id}
+              ref={(el) => {
+                if (el) {
+                  wallButtonRefs.current.set(artwork.id, el);
+                } else {
+                  wallButtonRefs.current.delete(artwork.id);
+                }
+              }}
               type="button"
               data-wall-slot={slotDef.shortId}
               aria-label={`查看作品 ${artwork.title}（${artwork.category} · ${artwork.year}）`}
               onMouseEnter={() => setActiveSlotIdx(idx)}
               onFocus={() => setActiveSlotIdx(idx)}
-              onClick={() => setSelectedArtwork(artwork)}
+              onClick={() => openWallSlotFocus(artwork, idx)}
               style={{
                 position: 'absolute',
                 left: 0,
@@ -136,34 +383,61 @@ function ArtGalleryShell() {
                 height: `${slotDef.src.height}px`,
                 transformOrigin: '0 0',
                 transform: matrix,
-                backgroundColor: spec.mat_color,
+                backgroundColor: slotDef.matBg,
+                border: '1.5px solid #18181A',
+                boxShadow: MUSEUM_FRAME_SHADOW,
+                opacity: isFocusedHidden ? 0 : 1,
                 animationDelay: `${idx * 75}ms`,
               }}
-              className={`harbor-screen-enter group block overflow-hidden rounded-none ${slotDef.padClass} transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-pure-mat`}
+              className={`harbor-wall-mount group block overflow-hidden rounded-none ${slotDef.padClass} transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-pure-mat`}
             >
-              <img
-                src={artwork.coverUrl}
-                alt={artwork.title}
-                className="block h-full w-full object-cover"
+              <div className="flex h-full w-full items-center justify-center overflow-hidden [container-type:size]">
+                <div
+                  data-mat-aperture="true"
+                  className="relative inline-flex border border-black/15"
+                >
+                  <img
+                    src={artwork.coverUrl}
+                    alt={artwork.title}
+                    className="block h-auto w-auto max-h-[calc(100cqh-2px)] max-w-[calc(100cqw-2px)] object-contain"
+                  />
+                  {/* Recessed thick archival matboard cutout inner bevel hugging actual image bounds */}
+                  <span
+                    aria-hidden="true"
+                    style={{ boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.28)' }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                </div>
+              </div>
+              {/* Subtle multiply top-light ambient falloff (clear upper highlight -> gentle bottom shade) */}
+              <span
+                aria-hidden="true"
+                data-wall-spotlight="true"
+                style={{
+                  backgroundImage: WALL_MULTIPLY_SHADE,
+                  mixBlendMode: 'multiply',
+                }}
+                className="pointer-events-none absolute inset-0"
               />
             </button>
           );
         })}
 
         {/* Crisp 0-degree museum title plaque smoothly gliding on GPU transform (desktop) */}
-        {!isCompact && activeArtwork && activeCorners && (
+        {activeArtwork && activeCorners && (
           <button
             type="button"
             data-art-plaque="true"
-            onClick={() => setSelectedArtwork(activeArtwork)}
+            onClick={() => openWallSlotFocus(activeArtwork, safeActiveIdx)}
             style={{
               position: 'absolute',
               left: 0,
               top: 0,
+              opacity: focusActive ? 0 : 1,
               transform: `translate3d(${plaqueX}px, ${plaqueY}px, 0)`,
               transition: reducedMotion
                 ? 'none'
-                : 'transform 380ms var(--ease-cinema), border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln), color 150ms var(--ease-kiln)',
+                : 'transform 380ms var(--ease-cinema), opacity 220ms var(--ease-stage), border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln), color 150ms var(--ease-kiln)',
             }}
             className="z-20 rounded-none border border-pure-mat/45 bg-gallery-void/85 px-3 py-1.5 font-mono text-xs tracking-[0.04em] text-pure-mat hover:border-pure-mat hover:bg-pure-mat hover:text-ink-black"
           >
@@ -177,7 +451,7 @@ function ArtGalleryShell() {
   };
 
   const renderWallSvgOverlay = (metrics: StageMetrics) => {
-    if (isCompact || !activeWallSlot) return null;
+    if (!activeWallSlot || focusActive) return null;
     const corners = plate.wall_slots[activeWallSlot.key].corners;
     const framePoints = corners
       .map(([x, y]) => `${(x * metrics.plateWidth).toFixed(1)},${(y * metrics.plateHeight).toFixed(1)}`)
@@ -210,158 +484,196 @@ function ArtGalleryShell() {
     );
   };
 
+  const lightboxArtworks = isCompact ? mobileFilteredArtworks : publicArtworks;
+
   return (
     <div
       data-art-root="true"
       className="neutral-surface min-h-screen bg-gallery-void text-pure-mat"
     >
-      {/* First Viewport: BERTH 02 Raw Concrete Museum Stage */}
-      <section aria-label="BERTH 02 清水混凝土美术馆展厅" className="relative overflow-hidden bg-concrete-base">
-        {isCompact && (
-          <HarborTopBar
-            activeRoute="art"
-            tone="neutral"
-            showSpaceLink={false}
-            useApexRouter={false}
-            className="border-b border-pure-mat/15 bg-gallery-void"
-          />
-        )}
-
-        <div data-lens-stage="true" style={lensDiveStyle}>
-          <div className="harbor-lens-enter">
-          <ViewportStage
-          plateSrc={`/${plate.file}`}
-          plateWidth={plate.width}
-          plateHeight={plate.height}
-          plateAlt="Harbor BERTH 02 清水混凝土美术馆长廊"
-          backdropColor="#1A1A1A"
-          mode={isCompact ? 'contain-width' : 'cover'}
-          debugQuads={debugQuads}
-          renderStageOverlay={renderWallOverlay}
-          renderSvgOverlay={renderWallSvgOverlay}
-        >
-          {!isCompact && (
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
-              <HarborTopBar
-                activeRoute="art"
-                tone="neutral"
-                showSpaceLink={false}
-                useApexRouter={false}
-              />
-            </div>
-          )}
-
-          {/* Honest zero-mock status notices directly on concrete stage when loading / error / empty */}
-          {isPending && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4">
-              <div className="rounded-none border border-pure-mat/30 bg-gallery-void/90 px-6 py-4 font-mono text-xs tracking-[0.08em] text-pure-mat">
-                正在从服务端加载公开作品…
-              </div>
-            </div>
-          )}
-
-          {isError && (
-            <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center px-4">
-              <div
-                role="alert"
-                className="flex max-w-xl flex-col items-start justify-between gap-4 rounded-none border border-oxide-border bg-[#221015]/95 p-6 text-[#FFD8DF] sm:flex-row sm:items-center"
-              >
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-pure-mat">作品加载失败</p>
-                  <p className="text-sm">{errorMessage}</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isFetching}
-                  onClick={() => void refetch()}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-4 py-2 font-mono text-xs font-semibold text-ink-black transition-colors duration-150 hover:bg-neutral-200 disabled:opacity-50"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>重新加载</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!isPending && !isError && publicArtworks.length === 0 && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4">
-              <div className="rounded-none border border-pure-mat/25 bg-gallery-void/88 px-8 py-6 text-center">
-                <p className="text-base font-medium text-pure-mat">暂无公开作品，敬请期待。</p>
-                <p className="mt-2 font-mono text-xs tracking-[0.08em] text-neutral-400">
-                  LIVE GALLERY · 0 ITEMS PUBLISHED
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* Bottom Centered Neutral Museum Control Bar matching art-desktop-ref.jpg */}
-          {!isCompact && !isPending && !isError && publicArtworks.length > 0 && (
-            <nav
-              aria-label="展厅导览控制条"
-              className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-6 z-30 flex justify-center px-4"
-            >
-              <div className="flex flex-wrap items-center gap-3 rounded-none border border-pure-mat/20 bg-gallery-void/72 px-5 py-2.5 text-sm text-pure-mat backdrop-blur-[2px]">
-                {categories.slice(0, 4).map((category, idx) => (
-                  <span key={category} className="inline-flex items-center gap-3">
-                    {idx > 0 && (
-                      <span aria-hidden="true" className="text-pure-mat/40">
-                        /
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => scrollToStream(category)}
-                      className={
-                        safeCategory === category
-                          ? 'font-semibold text-pure-mat underline underline-offset-4'
-                          : 'text-neutral-300 transition-colors duration-150 hover:text-pure-mat'
-                      }
+      {isCompact ? (
+        /* Mobile (< 768px): Straight-On Fair-Faced Concrete Gallery Wall (matches art-mobile-ref.jpg) */
+        <MobileArtWall
+          artworks={mobileFilteredArtworks}
+          allCount={publicArtworks.length}
+          categories={categories}
+          selectedCategory={safeCategory}
+          onCategoryChange={setSelectedCategory}
+          isPending={isPending}
+          isError={isError}
+          isFetching={isFetching}
+          errorMessage={errorMessage}
+          onRetry={() => void refetch()}
+          focusActive={focusActive}
+          focusTransitionMs={focusTransitionMs}
+          hiddenArtworkId={focusPhase !== 'idle' ? focusedArtworkId : null}
+          registerFrameRef={registerMobileFrameRef}
+          onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
+        />
+      ) : (
+        /* Desktop (>= 768px): BERTH 02 Concrete Corridor Hall + Camera Dolly + Below-the-Fold Archive */
+        <>
+          <section
+            ref={stageSectionRef}
+            aria-label="BERTH 02 清水混凝土美术馆展厅"
+            className="relative overflow-hidden bg-concrete-base"
+          >
+            <div data-lens-stage="true" style={lensDiveStyle}>
+              <div className="harbor-lens-enter">
+                <div data-art-camera="true" style={desktopCameraStyle}>
+                  <ViewportStage
+                    plateSrc={`/${plate.file}`}
+                    plateWidth={plate.width}
+                    plateHeight={plate.height}
+                    plateAlt="Harbor BERTH 02 清水混凝土美术馆长廊"
+                    backdropColor="#1A1A1A"
+                    mode="cover"
+                    debugQuads={debugQuads}
+                    renderStageOverlay={renderWallOverlay}
+                    renderSvgOverlay={renderWallSvgOverlay}
+                  >
+                    <div
+                      style={{
+                        opacity: focusActive ? 0 : 1,
+                        transition: `opacity ${focusTransitionMs}ms ${MUSEUM_EASE}`,
+                      }}
+                      className="pointer-events-none absolute inset-x-0 top-0 z-30"
                     >
-                      {category}
-                    </button>
-                  </span>
-                ))}
-                <span aria-hidden="true" className="text-pure-mat/40">
-                  /
-                </span>
-                <button
-                  type="button"
-                  onClick={() => scrollToStream()}
-                  className="inline-flex items-center gap-1.5 font-medium text-pure-mat transition-opacity duration-150 hover:opacity-80"
-                >
-                  <span>漫游展览</span>
-                  <span aria-hidden="true" className="font-mono">
-                    →
-                  </span>
-                </button>
-              </div>
-            </nav>
-          )}
-        </ViewportStage>
-          </div>
-        </div>
-      </section>
+                      <HarborTopBar
+                        activeRoute="art"
+                        tone="neutral"
+                        showSpaceLink={false}
+                        useApexRouter={false}
+                      />
+                    </div>
 
-      {/* Below-the-Fold Full Neutral Archival Exhibition Stream */}
-      {!isPending && !isError && publicArtworks.length > 0 && (
-        <main
-          id="exhibition-stream"
-          className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16"
-        >
-          <ArtworkGallery
-            artworks={publicArtworks}
-            selectedCategory={safeCategory}
-            onCategoryChange={setSelectedCategory}
-            onSelectArtwork={setSelectedArtwork}
-          />
-        </main>
+                    {/* Honest zero-mock status notices directly on concrete stage when loading / error / empty */}
+                    {isPending && (
+                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4">
+                        <div className="rounded-none border border-pure-mat/30 bg-gallery-void/90 px-6 py-4 font-mono text-xs tracking-[0.08em] text-pure-mat">
+                          正在从服务端加载公开作品…
+                        </div>
+                      </div>
+                    )}
+
+                    {isError && (
+                      <div className="pointer-events-auto absolute inset-0 z-20 flex items-center justify-center px-4">
+                        <div
+                          role="alert"
+                          className="flex max-w-xl flex-col items-start justify-between gap-4 rounded-none border border-oxide-border bg-[#221015]/95 p-6 text-[#FFD8DF] sm:flex-row sm:items-center"
+                        >
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-pure-mat">作品加载失败</p>
+                            <p className="text-sm">{errorMessage}</p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isFetching}
+                            onClick={() => void refetch()}
+                            className="inline-flex shrink-0 items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-4 py-2 font-mono text-xs font-semibold text-ink-black transition-colors duration-150 hover:bg-neutral-200 disabled:opacity-50"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>重新加载</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isPending && !isError && publicArtworks.length === 0 && (
+                      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4">
+                        <div className="rounded-none border border-pure-mat/25 bg-gallery-void/88 px-8 py-6 text-center">
+                          <p className="text-base font-medium text-pure-mat">
+                            暂无公开作品，敬请期待。
+                          </p>
+                          <p className="mt-2 font-mono text-xs tracking-[0.08em] text-neutral-400">
+                            LIVE GALLERY · 0 ITEMS PUBLISHED
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Bottom Centered Neutral Museum Control Bar matching art-desktop-ref.jpg */}
+                    {!isPending && !isError && publicArtworks.length > 0 && (
+                      <nav
+                        aria-label="展厅导览控制条"
+                        style={{
+                          opacity: focusActive ? 0 : 1,
+                          transition: `opacity ${focusTransitionMs}ms ${MUSEUM_EASE}`,
+                        }}
+                        className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-6 z-30 flex justify-center px-4"
+                      >
+                        <div className="flex flex-wrap items-center gap-3 rounded-none border border-pure-mat/20 bg-gallery-void/72 px-5 py-2.5 text-sm text-pure-mat backdrop-blur-[2px]">
+                          {categories.slice(0, 4).map((category, idx) => (
+                            <span key={category} className="inline-flex items-center gap-3">
+                              {idx > 0 && (
+                                <span aria-hidden="true" className="text-pure-mat/40">
+                                  /
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => scrollToStream(category)}
+                                className={
+                                  safeCategory === category
+                                    ? 'font-semibold text-pure-mat underline underline-offset-4'
+                                    : 'text-neutral-300 transition-colors duration-150 hover:text-pure-mat'
+                                }
+                              >
+                                {category}
+                              </button>
+                            </span>
+                          ))}
+                          <span aria-hidden="true" className="text-pure-mat/40">
+                            /
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => scrollToStream()}
+                            className="inline-flex items-center gap-1.5 font-medium text-pure-mat transition-opacity duration-150 hover:opacity-80"
+                          >
+                            <span>漫游展览</span>
+                            <span aria-hidden="true" className="font-mono">
+                              →
+                            </span>
+                          </button>
+                        </div>
+                      </nav>
+                    )}
+                  </ViewportStage>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Below-the-Fold Full Neutral Archival Exhibition Stream */}
+          {!isPending && !isError && publicArtworks.length > 0 && (
+            <main
+              id="exhibition-stream"
+              className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16"
+            >
+              <ArtworkGallery
+                artworks={publicArtworks}
+                selectedCategory={safeCategory}
+                onCategoryChange={setSelectedCategory}
+                hiddenArtworkId={focusPhase !== 'idle' ? focusedArtworkId : null}
+                registerCardRef={registerArchiveCardRef}
+                onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
+              />
+            </main>
+          )}
+        </>
       )}
 
       <ArtworkLightbox
         artwork={selectedArtwork}
-        artworks={publicArtworks}
-        onSelectArtwork={setSelectedArtwork}
+        artworks={lightboxArtworks}
+        origin={focusOrigin}
+        getOriginForArtwork={getOriginForArtwork}
+        onSelectArtwork={(nextItem) => setSelectedArtwork(nextItem)}
+        onPhaseChange={handleFocusPhaseChange}
         onClose={() => setSelectedArtwork(null)}
+        desktopBackdropBlur={!isCompact}
+        transitionMs={transitionMs}
       />
     </div>
   );
@@ -382,7 +694,7 @@ export function ArtApp({ queryClient, transitionMs }: ArtAppProps) {
         exitDurationMs={transitionMs}
         enterDurationMs={transitionMs === 0 ? 0 : undefined}
       >
-        <ArtGalleryShell />
+        <ArtGalleryShell transitionMs={transitionMs} />
       </TransitionProvider>
     </QueryClientProvider>
   );
