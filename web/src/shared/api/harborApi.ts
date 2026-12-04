@@ -63,6 +63,24 @@ interface RawArtwork {
   updated_at?: string;
 }
 
+function safeMediaUrl(value: string | undefined): string {
+  if (!value) return '';
+  const raw = value.trim();
+  if (!raw) return '';
+  if (raw.startsWith('blob:') || raw.startsWith('data:image/')) return raw;
+  if (raw.startsWith('/')) return raw.startsWith('//') ? '' : raw;
+
+  try {
+    const parsed = new URL(raw, window.location.href);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === window.location.origin) {
+      return raw;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 function mapRawArtwork(raw: RawArtwork): ArtworkItem {
   return {
     id: raw.id,
@@ -72,8 +90,8 @@ function mapRawArtwork(raw: RawArtwork): ArtworkItem {
     year: raw.year || new Date().getUTCFullYear(),
     visibility: raw.visibility,
     tags: Array.isArray(raw.tags) ? raw.tags : [],
-    coverUrl: raw.cover_url,
-    thumbUrl: raw.thumb_url ?? raw.cover_url,
+    coverUrl: safeMediaUrl(raw.cover_url),
+    thumbUrl: safeMediaUrl(raw.thumb_url ?? raw.cover_url),
     sortOrder: raw.sort_order,
     width: raw.width,
     height: raw.height,
@@ -185,11 +203,8 @@ export function validateUploadFile(file: File, limits: UploadLimits): string | n
   const lowerName = file.name.toLowerCase();
   const extOk = limits.allowed_extensions.some((ext) => lowerName.endsWith(ext.toLowerCase()));
   const mimeOk = file.type ? limits.allowed_mime_types.includes(file.type.toLowerCase()) : false;
-  if (!extOk && !mimeOk) {
+  if (!extOk || !mimeOk) {
     return `不支持的图片格式，仅支持 ${limits.allowed_extensions.join(' / ')}`;
-  }
-  if (file.type && !mimeOk) {
-    return `文件类型 ${file.type} 不受支持，仅支持 ${limits.allowed_mime_types.join('、')}`;
   }
   return null;
 }

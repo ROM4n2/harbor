@@ -156,7 +156,7 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	if err := r.SetTrustedProxies(deps.Config.TrustedProxies); err != nil {
 		return nil, err
 	}
-	r.Use(httperr.RequestIDMiddleware(), httperr.SafeRecovery(deps.Logger))
+	r.Use(httperr.RequestIDMiddleware(), httperr.SafeRecovery(deps.Logger), auth.RequireSameOrigin(deps.Logger))
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})

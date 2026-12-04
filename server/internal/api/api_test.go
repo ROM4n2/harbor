@@ -440,7 +440,21 @@ func newTestStack(t *testing.T) *testStack {
 		IPHashSalt:      "test-salt",
 	})
 
-	return &testStack{router: router, repo: repo, mr: mr, store: store, cfg: cfg}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Origin") == "" && req.Header.Get("Referer") == "" {
+			clone := req.Clone(req.Context())
+			scheme := req.URL.Scheme
+			if scheme == "" {
+				scheme = "http"
+			}
+			clone.Header.Set("Origin", scheme+"://"+req.Host)
+			router.ServeHTTP(w, clone)
+			return
+		}
+		router.ServeHTTP(w, req)
+	})
+
+	return &testStack{router: handler, repo: repo, mr: mr, store: store, cfg: cfg}
 }
 
 func samplePNG(t *testing.T) []byte {
