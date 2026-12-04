@@ -28,3 +28,4 @@ server/tmp/
 server/*.exe
 server/harbor-api
 coverage.out
+logs/
