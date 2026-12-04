@@ -17,7 +17,7 @@ cp deploy/acme/dns_myali.sh        /root/.acme.sh/dnsapi/dns_myali.sh
 chmod 700 /root/.acme.sh/dns_myali_helper.py /root/.acme.sh/dnsapi/dns_myali.sh
 # credentials (root-only, never committed). Replace with the RAM sub-account AK.
 umask 077
-printf "export Ali_Key='%s'\nexport Ali_Secret='%s'\n" 'LTAI...' '...' > /root/.acme.sh/myali.env
+printf "export Ali_Key='%s'\nexport Ali_Secret='%s'\n" '<ALIYUN_AK_ID>' '<ALIYUN_AK_SECRET>' > /root/.acme.sh/myali.env
 chmod 600 /root/.acme.sh/myali.env
 python3 /root/.acme.sh/dns_myali_helper.py selftest     # add/describe/delete round-trip
 ```

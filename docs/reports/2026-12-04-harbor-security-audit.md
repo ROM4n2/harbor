@@ -4,7 +4,7 @@
 **启用席位（3）**：`code-reviewer`（后端认证/注入）、`frontend-architect`（前端 XSS/CSRF）、`sre-resilience`（基础设施/密钥/依赖）
 **跳过席位（附证据）**：`dba-optimizer` — 无索引/慢查询变更，SQL 全为静态参数化、事务锁范围已由后端席核查；`perf-profiler` — 无热循环/内存级锁/实测竞争场景；`product-ux` — 审计目标为安全边界而非用户体验旅程
 **发现数**：18 项原始 → 18 项合并（三席审计范围互斥，显式确认**零重复缺陷**，故 M = N）
-**判定**：**REJECTED (RED CARD)** — 1 个 P1 阻断项，其余 P2/P3 不阻断
+**评估判定**：**REJECTED (RED CARD)**（门槛不通过，不记录 `eval-pass`）　**漏洞分级**：1 个 P1 阻断项，其余 P2/P3 不阻断；本报告 P1 为最高级，不设 P0
 
 ---
 
@@ -12,14 +12,14 @@
 
 ### 1. 作品更新/删除存在跨账号 IDOR，任意登录用户可篡改或删除他人作品【CONFIRMED】
 
-- **证据**：`router.go:170-179` 写接口仅挂 `RequireAuth`；`artwork_handlers.go:274-328` 的 `updateArtworkHandler` 与 `:416-425` 的 `deleteArtworkHandler` 虽取到 `sess`（`:402`、`:250`），但从未比较 `existing.AuthorID` 与 `sess.UserID`；`artworks.sql:38-56` 的 `UPDATE`/`DELETE` 仅 `WHERE id = $1`；`WithArtworkTx`（`router.go:64-72`）只做 `FOR UPDATE` 行锁，无归属校验。
+- **证据**：`router.go:170-179` 写接口仅挂 `RequireAuth`；`artwork_handlers.go:274-328` 的 `updateArtworkHandler` 与 `:416-425` 的 `deleteArtworkHandler` 虽取到 `sess`（update 在 `:248`、delete 在 `:402`），但从未比较 `existing.AuthorID` 与 `sess.UserID`；`artworks.sql:38-56` 的 `UPDATE`/`DELETE` 仅 `WHERE id = $1`；`WithArtworkTx`（`router.go:64-88`，`FOR UPDATE` 在 `:80`）只做行锁，无归属校验。
 - **具体触发**：`partner` 账号从公开接口 `GET /api/v1/public/artworks` 拿到他人作品 UUID（`toArtworkResponse` 在 `:511` 回传 `ID`），然后：
   - `PATCH /api/v1/artworks/<uuid>` + `{"visibility":"public"}` → 不仅改 DB，还会触发 `MoveVisibility`（`:300`）把 owner 的 private 媒体文件物理移到 public 目录；
   - 或 `DELETE /api/v1/artworks/<uuid>` → 连带删除媒体文件（`:424` + `:439`）。
 - **影响范围**：全部登录账号（白名单内的 owner/partner）可越权修改标题、描述、标签、排序、可见性及删除任意作品，含私密媒体泄露；违反设计约束「编辑/删除自己的作品」。
 - **独立复核结论**：`CONFIRMED` — 已逐行验证 `sess` 可用但未被使用、SQL 无 `author_id` 条件、公开接口确实回传 ID，绕过路径完整可达。
 - **修复（最小）**：在 `WithArtworkTx` 回调内对 `existing.AuthorID != sess.UserID` 返回 `httperr.NotFound`；删除路径同理；SQL 层追加 `AND author_id = $2`（新增参数 `author_id`），DB 侧兜底。
-- **优先级**：**P0 立即修复**（唯一阻断项）。
+- **优先级**：**P1 立即修复**（唯一阻断项，本报告最高级）。
 
 ---
 
@@ -27,7 +27,7 @@
 
 **2. 登录限流 key 的 IP 可由 XFF 伪造绕过** — `auth_handlers.go:32-33` 用 `c.ClientIP()`；`config.go:146` 默认信任 `127.0.0.1`；`http.conf.template:94,169` 用 `$proxy_add_x_forwarded_for` 保留客户端伪造段。触发：每次请求带随机 `X-Forwarded-For: <公网IP>`，Redis 滑动窗口 key 每次都是新的，5 次/15 分钟限制失效，仅剩 nginx 12r/m 的真实 IP 限流。影响：登录爆破成本下降，`HashIP` 审计 IP 被污染。修复：nginx 侧 `proxy_set_header X-Forwarded-For $remote_addr` 覆盖，限流 key 改用可信 `X-Real-IP`，并补充按 username 的全局限流。
 
-**3. 示例环境文件提供可通过校验的弱默认密钥** — `.env.example:14-15,19` 的占位符恰好满足 `config.go:66-72` 的「非空且 ≥32 字节」校验，`sslmode=disable`。触发：直接复制 `.env.example` 部署，`HARBOR_SESSION_SECRET`（cookie HMAC 签名密钥）与 DB 口令为公开值。影响：cookie 签名可伪造（因 session ID 随机且需 Redis 命中，需组合利用，故定 P2）。修复：校验到 `change-me`/`replace-with` 前缀或长度不足时启动即失败，DB 连接强制 TLS。
+**3. 示例环境文件提供可通过校验的弱默认密钥** — `deploy/compose/.env.example:14-15,19` 的占位符恰好满足 `config.go:66-72` 的「非空且 ≥32 字节」校验，`sslmode=disable`。触发：直接复制 `deploy/compose/.env.example` 部署，`HARBOR_SESSION_SECRET`（cookie HMAC 签名密钥）与 DB 口令为公开值。影响：cookie 签名可伪造（因 session ID 随机且需 Redis 命中，需组合利用，故定 P2）。修复：校验到 `change-me`/`replace-with` 前缀或长度不足时启动即失败，DB 连接强制 TLS。
 
 **4. 禁用账号返回不同状态码导致白名单账号枚举** — `auth_handlers.go:57-77`：用户不存在→401，已禁用→403，均不需正确密码。配合第 2 项轮换 XFF 可枚举账号存在性。修复：禁用账号统一返回与密码错误相同的 401，服务端记录真实原因。
 
@@ -79,13 +79,16 @@
 
 ## 共识行动计划（按优先级排序）
 
-1. **【P0】** 修复 IDOR：`artwork_handlers.go` 的 update/delete 增加 `AuthorID` 归属校验 + SQL 追加 `author_id = $2` 兜底；补一条「partner 不能改 owner 作品」的回归测试。
-2. **【P1】** 收敛 XFF 信任链：nginx 覆盖 `X-Forwarded-For`，限流 key 改用可信 IP + 按 username 限流；禁用账号统一 401。
-3. **【P1】** 密钥管理：`.env.example` 占位符改为启动即拒绝的值；移除 `seed-user -password`；DB 强制 TLS。
-4. **【P1】** 备份 chain：`umask 077` + 产物 0600 + 恢复演练 tar 条目预检。
-5. **【P2】** CSRF 令牌（自定义头 + Origin/Referer 校验）；上传校验改 `&&`；URL scheme/host 白名单。
-6. **【P2】** Nginx 安全头按 location 显式 `include`；web 容器降权 + 资源限制；镜像 digest 固定。
-7. **【P3】** Gin ReleaseMode、TLS cipher、ACME 占位符命名、Argon2id 参数上限、审计 JSON 错误告警。
+行动计划的分级标签与上文各发现的分级严格一致（#1=P1，#2–#14=P2，#15–#18=P3）：
+
+1. **【P1】** 修复 IDOR（#1）：`artwork_handlers.go` 的 update/delete 增加 `AuthorID` 归属校验 + SQL 追加 `author_id = $2` 兜底；补一条「partner 不能改 owner 作品」的回归测试。
+2. **【P2】** 收敛 XFF 信任链（#2、#4）：nginx 覆盖 `X-Forwarded-For`，限流 key 改用可信 IP + 按 username 限流；禁用账号统一 401。
+3. **【P2】** 密钥管理（#3、#5）：`deploy/compose/.env.example` 占位符改为启动即拒绝的值；移除 `seed-user -password`；DB 强制 TLS。
+4. **【P2】** 备份权限（#12）：脚本开头 `umask 077`、`DEST_DIR` 0700、产物 0600。
+5. **【P2】** 请求边界（#8、#9、#10）：CSRF 令牌（自定义头 + Origin/Referer 校验）；上传校验改 `&&`；URL scheme/host 白名单。
+6. **【P2】** 部署加固（#11、#13、#14）：Nginx 安全头按 location 显式 `include`；web 容器降权 + 资源限制；镜像 digest 固定。
+7. **【P2】** 健壮性（#6、#7）：Argon2id 参数上限；审计 JSON 解析失败记 warn 日志。
+8. **【P3】** 低危加固（#15、#16、#17、#18）：Gin ReleaseMode、TLS cipher、ACME 占位符命名、恢复演练 `snapshot_dir` 路径校验与 tar 条目预检。
 
 **Reuse Ladder Check**：上述方案均复用现有机制（Gin Context 的 session、`httperr.NotFound`、已有 nginx include 模式、`context.WithoutCancel` 回滚），**零新增第三方依赖**。
 

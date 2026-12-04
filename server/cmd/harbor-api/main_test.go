@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"testing"
 	"time"
 
 	"harbor/server/internal/config"
+
+	"github.com/gin-gonic/gin"
 )
 
 func TestBuildHTTPServer_ExplicitTimeouts(t *testing.T) {
@@ -36,5 +39,18 @@ func TestRunCLI_UnknownCommandAndMissingSeedFlags(t *testing.T) {
 	}
 	if err := run([]string{"seed-user"}, lookup, &stdout, &stderr); err == nil {
 		t.Fatal("expected seed-user without env/flags to fail")
+	}
+}
+
+func TestRunServeSetsGinReleaseMode(t *testing.T) {
+	original := gin.Mode()
+	t.Cleanup(func() { gin.SetMode(original) })
+
+	lookup := func(string) (string, bool) { return "", false }
+	if err := runServe(lookup, io.Discard); err == nil {
+		t.Fatal("expected runServe to fail without configuration")
+	}
+	if got := gin.Mode(); got != gin.ReleaseMode {
+		t.Fatalf("gin.Mode() = %q, want %q", got, gin.ReleaseMode)
 	}
 }

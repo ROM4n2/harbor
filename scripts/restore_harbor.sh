@@ -101,9 +101,19 @@ docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-post
   pg_restore -U "${HARBOR_POSTGRES_USER}" -d "${TARGET_DB}" --clean --if-exists --no-owner \
   < "${BACKUP_DIR}/harbor.pgdump"
 
+echo "[INFO] Prechecking media archive entries for path traversal..."
+if ! archive_entries="$(tar -tzf "${BACKUP_DIR}/media.tar.gz")"; then
+  echo "[FAIL] Cannot list media archive entries" >&2
+  exit 2
+fi
+if awk '/^\// || /(^|\/)\.\.(\/|$)/ { found = 1 } END { exit found ? 0 : 1 }' <<< "${archive_entries}"; then
+  echo "[FAIL] Refusing media archive with absolute or parent-traversing entries" >&2
+  exit 2
+fi
+
 echo "[INFO] Extracting media archive into ${REAL_MEDIA_DIR}..."
 mkdir -p "${REAL_MEDIA_DIR}"
-tar -xzf "${BACKUP_DIR}/media.tar.gz" -C "${REAL_MEDIA_DIR}"
+tar -xzf "${BACKUP_DIR}/media.tar.gz" -C "${REAL_MEDIA_DIR}" --no-same-owner --no-same-permissions
 
 echo "[INFO] Verifying restored row counts in ${TARGET_DB}..."
 docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-postgres \

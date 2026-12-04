@@ -47,10 +47,10 @@ SET
     cover_object_key = $8,
     sort_order = $9,
     updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND author_id = $10
 RETURNING id, author_id, title, description, category, year, visibility, tags, cover_object_key, sort_order, created_at, updated_at;
 
 -- name: DeleteArtwork :one
 DELETE FROM artworks
-WHERE id = $1
+WHERE id = $1 AND author_id = $2
 RETURNING id, author_id, title, description, category, year, visibility, tags, cover_object_key, sort_order, created_at, updated_at;

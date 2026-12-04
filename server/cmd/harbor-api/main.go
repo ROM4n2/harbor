@@ -21,6 +21,7 @@ import (
 	"harbor/server/internal/media"
 	"harbor/server/internal/migrate"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -64,6 +65,8 @@ func buildHTTPServer(cfg config.Config, handler http.Handler) *http.Server {
 }
 
 func runServe(lookup config.LookupFunc, stdout io.Writer) error {
+	gin.SetMode(gin.ReleaseMode)
+
 	cfg, err := config.LoadFromEnv(lookup)
 	if err != nil {
 		return err

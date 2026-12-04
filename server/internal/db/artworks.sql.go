@@ -99,12 +99,17 @@ func (q *Queries) CreateArtwork(ctx context.Context, arg CreateArtworkParams) (A
 
 const deleteArtwork = `-- name: DeleteArtwork :one
 DELETE FROM artworks
-WHERE id = $1
+WHERE id = $1 AND author_id = $2
 RETURNING id, author_id, title, description, category, year, visibility, tags, cover_object_key, sort_order, created_at, updated_at
 `
 
-func (q *Queries) DeleteArtwork(ctx context.Context, id uuid.UUID) (Artwork, error) {
-	row := q.db.QueryRow(ctx, deleteArtwork, id)
+type DeleteArtworkParams struct {
+	ID       uuid.UUID `json:"id"`
+	AuthorID uuid.UUID `json:"author_id"`
+}
+
+func (q *Queries) DeleteArtwork(ctx context.Context, arg DeleteArtworkParams) (Artwork, error) {
+	row := q.db.QueryRow(ctx, deleteArtwork, arg.ID, arg.AuthorID)
 	var i Artwork
 	err := row.Scan(
 		&i.ID,
@@ -242,7 +247,7 @@ SET
     cover_object_key = $8,
     sort_order = $9,
     updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND author_id = $10
 RETURNING id, author_id, title, description, category, year, visibility, tags, cover_object_key, sort_order, created_at, updated_at
 `
 
@@ -256,6 +261,7 @@ type UpdateArtworkParams struct {
 	Tags           []string  `json:"tags"`
 	CoverObjectKey string    `json:"cover_object_key"`
 	SortOrder      int32     `json:"sort_order"`
+	AuthorID       uuid.UUID `json:"author_id"`
 }
 
 func (q *Queries) UpdateArtwork(ctx context.Context, arg UpdateArtworkParams) (Artwork, error) {
@@ -269,6 +275,7 @@ func (q *Queries) UpdateArtwork(ctx context.Context, arg UpdateArtworkParams) (A
 		arg.Tags,
 		arg.CoverObjectKey,
 		arg.SortOrder,
+		arg.AuthorID,
 	)
 	var i Artwork
 	err := row.Scan(
