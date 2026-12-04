@@ -63,6 +63,13 @@ Harbor renders all four routes (`/`, `/cv`, `art.`, `space.`) onto bespoke clean
 
 ## Motion & Accessibility
 
-- Global easing: `150ms cubic-bezier(0.2, 0, 0, 1)` micro-interactions; `240ms cubic-bezier(0.22, 1, 0.36, 1)` spotlight, callout lines, and drawers; zero bounce/spring.
-- `prefers-reduced-motion: reduce`: disables parallax, depth ruler tracking, print tilt, and transitions (`0.01ms` instant swap).
-- WCAG AA contrast, semantic `<a>`/`<button>` + `aria-label`, `Tab`/`Enter`/`Esc` keyboard navigation, and `?debug=1` 4-corner alignment overlay.
+- **Cinematic Spatial Choreography (GPU-composited `transform` / `opacity` / `clip-path` / `stroke-dashoffset`, zero bounce/spring)**:
+  - `--ease-kiln`: `cubic-bezier(0.2, 0, 0, 1)` — `150ms` micro-interactions and button/berth state swaps.
+  - `--ease-stage`: `cubic-bezier(0.22, 1, 0.36, 1)` — `240–320ms` spotlight dimming and SVG polyline callouts.
+  - `--ease-cinema`: `cubic-bezier(0.16, 1, 0.3, 1)` — `450–650ms` authored spatial transitions: focal lens-dive (`scale(1.065)` into target berth), cross-subdomain & same-origin architectural gate curtains (`#0B1E4D` for `/` & `/cv`, strict neutral `#0E0E10` for `art.`, `#1A1A1A` for `space.`), inline zero-flash HTML shells, staggered perspective screen reveals, smooth GPU-gliding `/cv` & `art.` callout plaques, `#121212` lightbox cross-fade stepping, physical `space.` prints stack fan-out, matboard corner crop-mark drag lock, and Step `02` slide-up sheet.
+  - `--ease-exit`: `cubic-bezier(0.4, 0, 1, 1)` — brisk `200–240ms` exits for overlays, drawers, and modals (exits faster than entrances).
+- **Restrained Living Atmosphere**: Live `HH:MM:SS` (`tabular-nums`) beacon telemetry in `HarborTopBar` (strict monochrome `#FFFFFF` on `art.`), subtle architectural scanline beam inside `/` cobalt CV screen, and slow SVG `stroke-dashoffset` data pulses across `/cv` console topologies.
+- **Accessibility & Edge Resilience**:
+  - `prefers-reduced-motion: reduce`: disables lens-dive, gate curtains, parallax, water-level ruler tracking, ambient scanline/pulses, and print tilt (`0.01ms` instant swap).
+  - Modifier clicks (`Ctrl`/`Cmd`/`Shift`/`Alt`/middle-click) bypass transition interception for native new-tab/window behavior; `pageshow` (`event.persisted`) resets curtains cleanly on browser bfcache Back/Forward.
+  - WCAG AA contrast, semantic `<a>`/`<button>` + `aria-label`, `Tab`/`Enter`/`Esc` keyboard navigation, and `?debug=1` 4-corner alignment overlay.

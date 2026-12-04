@@ -10,6 +10,7 @@ import { ArtworkLightbox } from '@/features/artworks/ArtworkLightbox';
 import { HarborApiError, fetchPublicArtworks } from '@/shared/api/harborApi';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
+import { TransitionProvider, useHarborTransition } from '@/shared/stage/TransitionContext';
 import {
   ViewportStage,
   usePrefersReducedMotion,
@@ -52,6 +53,7 @@ function useIsCompactViewport(): boolean {
 function ArtGalleryShell() {
   const isCompact = useIsCompactViewport();
   const reducedMotion = usePrefersReducedMotion();
+  const { lensDiveStyle } = useHarborTransition();
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY);
@@ -135,8 +137,9 @@ function ArtGalleryShell() {
                 transformOrigin: '0 0',
                 transform: matrix,
                 backgroundColor: spec.mat_color,
+                animationDelay: `${idx * 75}ms`,
               }}
-              className={`group block overflow-hidden rounded-none ${slotDef.padClass} transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-pure-mat`}
+              className={`harbor-screen-enter group block overflow-hidden rounded-none ${slotDef.padClass} transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-pure-mat`}
             >
               <img
                 src={artwork.coverUrl}
@@ -147,19 +150,26 @@ function ArtGalleryShell() {
           );
         })}
 
-        {/* Crisp 0-degree museum title plaque linked to hovered/focused wall artwork (desktop) */}
+        {/* Crisp 0-degree museum title plaque smoothly gliding on GPU transform (desktop) */}
         {!isCompact && activeArtwork && activeCorners && (
           <button
             type="button"
+            data-art-plaque="true"
             onClick={() => setSelectedArtwork(activeArtwork)}
             style={{
               position: 'absolute',
-              left: `${plaqueX}px`,
-              top: `${plaqueY}px`,
+              left: 0,
+              top: 0,
+              transform: `translate3d(${plaqueX}px, ${plaqueY}px, 0)`,
+              transition: reducedMotion
+                ? 'none'
+                : 'transform 380ms var(--ease-cinema), border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln), color 150ms var(--ease-kiln)',
             }}
-            className="z-20 rounded-none border border-pure-mat/45 bg-gallery-void/85 px-3 py-1.5 font-mono text-xs tracking-[0.04em] text-pure-mat transition-colors duration-150 hover:border-pure-mat hover:bg-pure-mat hover:text-ink-black"
+            className="z-20 rounded-none border border-pure-mat/45 bg-gallery-void/85 px-3 py-1.5 font-mono text-xs tracking-[0.04em] text-pure-mat hover:border-pure-mat hover:bg-pure-mat hover:text-ink-black"
           >
-            {String(safeActiveIdx + 1).padStart(2, '0')} / {activeArtwork.title} — {activeArtwork.year}
+            <span key={activeArtwork.id} className="harbor-fade-enter inline-block">
+              {String(safeActiveIdx + 1).padStart(2, '0')} / {activeArtwork.title} — {activeArtwork.year}
+            </span>
           </button>
         )}
       </>
@@ -169,13 +179,23 @@ function ArtGalleryShell() {
   const renderWallSvgOverlay = (metrics: StageMetrics) => {
     if (isCompact || !activeWallSlot) return null;
     const corners = plate.wall_slots[activeWallSlot.key].corners;
+    const framePoints = corners
+      .map(([x, y]) => `${(x * metrics.plateWidth).toFixed(1)},${(y * metrics.plateHeight).toFixed(1)}`)
+      .join(' ');
     const sx = corners[2][0] * metrics.plateWidth;
     const sy = (corners[1][1] + (corners[2][1] - corners[1][1]) * 0.78) * metrics.plateHeight;
     const ex = Math.min(0.68, corners[2][0] + 0.072) * metrics.plateWidth;
     const ey = Math.min(0.82, corners[2][1] + 0.082) * metrics.plateHeight;
 
     return (
-      <g>
+      <g key={activeWallSlot.key} data-art-callout="true" className="harbor-fade-enter">
+        <polygon
+          points={framePoints}
+          fill="none"
+          stroke="rgba(255,255,255,0.72)"
+          strokeWidth="1.2"
+          vectorEffect="non-scaling-stroke"
+        />
         <line
           x1={sx}
           y1={sy}
@@ -196,7 +216,7 @@ function ArtGalleryShell() {
       className="neutral-surface min-h-screen bg-gallery-void text-pure-mat"
     >
       {/* First Viewport: BERTH 02 Raw Concrete Museum Stage */}
-      <section aria-label="BERTH 02 清水混凝土美术馆展厅" className="relative bg-concrete-base">
+      <section aria-label="BERTH 02 清水混凝土美术馆展厅" className="relative overflow-hidden bg-concrete-base">
         {isCompact && (
           <HarborTopBar
             activeRoute="art"
@@ -207,7 +227,8 @@ function ArtGalleryShell() {
           />
         )}
 
-        <ViewportStage
+        <div className="harbor-lens-enter" style={lensDiveStyle}>
+          <ViewportStage
           plateSrc={`/${plate.file}`}
           plateWidth={plate.width}
           plateHeight={plate.height}
@@ -276,7 +297,7 @@ function ArtGalleryShell() {
           {!isCompact && !isPending && !isError && publicArtworks.length > 0 && (
             <nav
               aria-label="展厅导览控制条"
-              className="pointer-events-auto absolute inset-x-0 bottom-6 z-30 flex justify-center px-4"
+              className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-6 z-30 flex justify-center px-4"
             >
               <div className="flex flex-wrap items-center gap-3 rounded-none border border-pure-mat/20 bg-gallery-void/72 px-5 py-2.5 text-sm text-pure-mat backdrop-blur-[2px]">
                 {categories.slice(0, 4).map((category, idx) => (
@@ -316,6 +337,7 @@ function ArtGalleryShell() {
             </nav>
           )}
         </ViewportStage>
+        </div>
       </section>
 
       {/* Below-the-Fold Full Neutral Archival Exhibition Stream */}
@@ -345,14 +367,21 @@ function ArtGalleryShell() {
 
 interface ArtAppProps {
   queryClient?: QueryClient;
+  transitionMs?: number;
 }
 
-export function ArtApp({ queryClient }: ArtAppProps) {
+export function ArtApp({ queryClient, transitionMs }: ArtAppProps) {
   const [client] = useState(() => queryClient ?? createHarborQueryClient());
 
   return (
     <QueryClientProvider client={client}>
-      <ArtGalleryShell />
+      <TransitionProvider
+        surface="art"
+        exitDurationMs={transitionMs}
+        enterDurationMs={transitionMs === 0 ? 0 : undefined}
+      >
+        <ArtGalleryShell />
+      </TransitionProvider>
     </QueryClientProvider>
   );
 }

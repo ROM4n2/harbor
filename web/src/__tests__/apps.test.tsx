@@ -230,6 +230,12 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
     const { container } = render(<ArtApp />);
 
+    // Arrival gate curtain uses strict neutral #0E0E10 palette (zero blue cast)
+    const arrivalCurtain = container.querySelector('[data-transition-curtain="true"]');
+    expect(arrivalCurtain).not.toBeNull();
+    expect(arrivalCurtain?.getAttribute('data-destination')).toBe('art');
+    expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
+
     await waitFor(() => {
       expect(screen.getAllByText('港湾字标系统').length).toBeGreaterThanOrEqual(1);
     });
@@ -240,7 +246,13 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(container.innerHTML).not.toMatch(/cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/);
 
     // Only real artworks hang on wall slots (2 items => 2 wall slots, never padded with fake placeholders)
-    expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(2);
+    const wallSlots = container.querySelectorAll('button[data-wall-slot]');
+    expect(wallSlots.length).toBe(2);
+    expect(container.querySelector('[data-art-callout="true"]')).not.toBeNull();
+    const plaque = container.querySelector('[data-art-plaque="true"]');
+    expect(plaque?.textContent).toContain('港湾字标系统');
+    fireEvent.mouseEnter(wallSlots[1]!);
+    expect(container.querySelector('[data-art-plaque="true"]')?.textContent).toContain('空间排版草图');
 
     // Filter exhibition stream by category
     const stream = container.querySelector('#exhibition-stream') as HTMLElement;
@@ -249,13 +261,17 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(within(stream).getByText('空间排版草图')).toBeTruthy();
     expect(within(stream).queryByText('港湾字标系统')).toBeNull();
 
-    // Open #121212 lossless lightbox, verify keyboard ArrowRight navigation + zoom + close
+    // Open #121212 lossless lightbox, verify keyed cross-fade frame, keyboard ArrowLeft navigation + zoom + close
     fireEvent.click(within(stream).getByRole('button', { name: /空间排版草图/i }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('交互网格说明')).toBeTruthy();
+    const firstFrame = dialog.querySelector('[data-lightbox-artwork-id="pub-2"]');
+    expect(firstFrame).not.toBeNull();
+    expect(firstFrame?.className).toContain('harbor-lightbox-frame');
 
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(within(dialog).getByText('品牌规范说明')).toBeTruthy();
+    expect(dialog.querySelector('[data-lightbox-artwork-id="pub-1"]')).not.toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: /放大/i }));
     expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).not.toBe('1');

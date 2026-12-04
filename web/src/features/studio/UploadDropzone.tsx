@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ChangeEvent, type DragEvent, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { validateUploadFile } from '@/shared/api/harborApi';
+import { cn } from '@/shared/lib/utils';
 import type { UploadLimits } from '@/shared/types/content';
 
 interface UploadDropzoneProps {
@@ -74,29 +75,88 @@ export function UploadDropzone({
 
   return (
     <div
+      data-upload-dropzone="true"
+      data-dragging={isDragging ? 'true' : 'false'}
       onDragOver={(event) => {
         event.preventDefault();
         setIsDragging(true);
       }}
-      onDragLeave={() => setIsDragging(false)}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setIsDragging(false);
+        }
+      }}
       onDrop={handleDrop}
       className={
         isDragging
-          ? 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-cobalt-run bg-pure-mat p-7 transition-colors duration-150 sm:p-9'
-          : 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-neutral-300 bg-pure-mat p-7 transition-colors duration-150 hover:border-ink-black sm:p-9'
+          ? 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-cobalt-run bg-pure-mat p-7 transition-colors duration-200 sm:p-9'
+          : 'relative flex h-full min-h-[340px] w-full flex-col rounded-none border border-neutral-300 bg-pure-mat p-7 transition-colors duration-200 hover:border-ink-black sm:p-9'
       }
     >
       {/* Precision archival matboard aperture with corner crop registration marks */}
-      <div className="relative flex flex-1 flex-col items-center justify-center border border-neutral-300 bg-[#FAFAFA] p-4">
-        {/* 4 corner crop registration ticks matching space-desktop-ref.jpg */}
-        <span aria-hidden="true" className="pointer-events-none absolute -top-4 left-0 h-3 w-px bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute top-0 -left-4 h-px w-3 bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute -top-4 right-0 h-3 w-px bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute top-0 -right-4 h-px w-3 bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute -bottom-4 left-0 h-3 w-px bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 -left-4 h-px w-3 bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute -bottom-4 right-0 h-3 w-px bg-neutral-500" />
-        <span aria-hidden="true" className="pointer-events-none absolute -right-4 bottom-0 h-px w-3 bg-neutral-500" />
+      <div
+        className={cn(
+          'relative flex flex-1 flex-col items-center justify-center border p-4 transition-colors duration-200',
+          isDragging ? 'border-cobalt-run bg-drip-ghost/35' : 'border-neutral-300 bg-[#FAFAFA]',
+        )}
+      >
+        {/* 4 corner crop registration ticks locking inward in cobalt on drag */}
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -top-4 left-0 h-3 w-px transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? 'translate-y-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute top-0 -left-4 h-px w-3 transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? 'translate-x-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -top-4 right-0 h-3 w-px transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? 'translate-y-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute top-0 -right-4 h-px w-3 transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? '-translate-x-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -bottom-4 left-0 h-3 w-px transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? '-translate-y-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute bottom-0 -left-4 h-px w-3 transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? 'translate-x-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -bottom-4 right-0 h-3 w-px transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? '-translate-y-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            'pointer-events-none absolute -right-4 bottom-0 h-px w-3 transition-[transform,background-color] duration-200 ease-[var(--ease-cinema)]',
+            isDragging ? '-translate-x-1.5 bg-cobalt-run' : 'bg-neutral-500',
+          )}
+        />
 
         <input
           ref={inputRef}

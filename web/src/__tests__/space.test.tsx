@@ -132,10 +132,24 @@ describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
     expect(container.querySelector('[data-owner-audit-ledger="true"]')).toBeNull();
     expect(screen.queryByRole('button', { name: /LOG|审计/i })).toBeNull();
 
+    // UploadDropzone archival crop-mark drag lock feedback
+    const dropzone = container.querySelector('[data-upload-dropzone="true"]') as HTMLDivElement | null;
+    expect(dropzone).not.toBeNull();
+    expect(dropzone?.getAttribute('data-dragging')).toBe('false');
+    fireEvent.dragOver(dropzone!);
+    expect(dropzone?.getAttribute('data-dragging')).toBe('true');
+    fireEvent.dragLeave(dropzone!);
+    expect(dropzone?.getAttribute('data-dragging')).toBe('false');
+
     // Step 01: select image onto left white matboard
     const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
     const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'poster.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    // Step 02: slide-up sheet animates cleanly via harbor-sheet-enter
+    const step02Sheet = container.querySelector('[data-step02-sheet="true"]');
+    expect(step02Sheet).not.toBeNull();
+    expect(step02Sheet?.className).toContain('harbor-sheet-enter');
 
     // Step 02: fill Chinese metadata slide-up overlay (opened on file selection or 02 button)
     fireEvent.change(screen.getByLabelText(/作品标题/i), { target: { value: '新公开海报' } });

@@ -27,6 +27,7 @@ import {
 import { cn } from '@/shared/lib/utils';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
+import { TransitionProvider, useHarborTransition } from '@/shared/stage/TransitionContext';
 import { ViewportStage, type StageMetrics } from '@/shared/stage/ViewportStage';
 import { geometryManifest } from '@/shared/stage/geometry';
 import type {
@@ -71,11 +72,14 @@ function useIsCompactViewport(): boolean {
 function SpaceWorkspace() {
   const queryClient = useQueryClient();
   const isCompact = useIsCompactViewport();
+  const { lensDiveStyle } = useHarborTransition();
   const [authError, setAuthError] = useState<string | null>(null);
   const [countdownSeconds, setCountdownSeconds] = useState(0);
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [stackHovered, setStackHovered] = useState(false);
+  const [ledgerHovered, setLedgerHovered] = useState(false);
   const [studioError, setStudioError] = useState<string | null>(null);
   const [studioNotice, setStudioNotice] = useState<string | null>(null);
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
@@ -102,6 +106,8 @@ function SpaceWorkspace() {
     setSelectedArtwork(null);
     setLibraryOpen(false);
     setAuditOpen(false);
+    setStackHovered(false);
+    setLedgerHovered(false);
     setVisibilityFilter('all');
     setStudioError(null);
     setStudioNotice(null);
@@ -318,8 +324,9 @@ function SpaceWorkspace() {
             top: `${matTop}%`,
             width: `${matW}%`,
             height: `${combinedH}%`,
+            animationDelay: '70ms',
           }}
-          className="z-10"
+          className="harbor-fade-enter z-10"
         >
           <PublishArtworkForm
             limits={limitsQuery.data ?? null}
@@ -336,7 +343,12 @@ function SpaceWorkspace() {
         <button
           type="button"
           data-prints-stack="true"
+          data-stack-fresh={studioNotice ? 'true' : 'false'}
           onClick={() => setLibraryOpen(true)}
+          onMouseEnter={() => setStackHovered(true)}
+          onMouseLeave={() => setStackHovered(false)}
+          onFocus={() => setStackHovered(true)}
+          onBlur={() => setStackHovered(false)}
           aria-label={`打开作品库印张堆叠（共 ${counts.total} 件 · 公开 ${counts.public} · 私密 ${counts.private}）`}
           style={{
             position: 'absolute',
@@ -344,13 +356,21 @@ function SpaceWorkspace() {
             top: `${stackTop}%`,
             width: `${stackW}%`,
             height: `${stackH}%`,
+            animationDelay: '140ms',
           }}
-          className="group z-10 block rounded-none text-left focus-visible:outline-2 focus-visible:outline-pure-mat"
+          className="harbor-fade-enter group z-10 block rounded-none text-left focus-visible:outline-2 focus-visible:outline-pure-mat"
         >
           {/* Underlying print sheets fanned physically like space-desktop-ref.jpg */}
           <div
-            style={{ transform: noTilt ? undefined : 'rotate(16deg) translate(14%, -4%)' }}
-            className="absolute inset-x-[12%] top-[6%] bottom-[16%] rounded-none border border-neutral-300 bg-[#F2F2F0] p-4 transition-transform duration-200 group-hover:translate-x-1"
+            style={{
+              transform: noTilt
+                ? undefined
+                : stackHovered
+                  ? 'rotate(20deg) translate(17%, -7%)'
+                  : 'rotate(16deg) translate(14%, -4%)',
+              transition: noTilt ? 'none' : 'transform 340ms var(--ease-cinema)',
+            }}
+            className="absolute inset-x-[12%] top-[6%] bottom-[16%] rounded-none border border-neutral-300 bg-[#F2F2F0] p-4"
           >
             {stackPrints[2] ? (
               <img
@@ -365,8 +385,15 @@ function SpaceWorkspace() {
           </div>
 
           <div
-            style={{ transform: noTilt ? undefined : 'rotate(9deg) translate(9%, 4%)' }}
-            className="absolute inset-x-[10%] top-[10%] bottom-[12%] rounded-none border border-neutral-300 bg-[#F7F7F5] p-4 transition-transform duration-200 group-hover:translate-x-0.5"
+            style={{
+              transform: noTilt
+                ? undefined
+                : stackHovered
+                  ? 'rotate(12deg) translate(11%, 1%)'
+                  : 'rotate(9deg) translate(9%, 4%)',
+              transition: noTilt ? 'none' : 'transform 340ms var(--ease-cinema)',
+            }}
+            className="absolute inset-x-[10%] top-[10%] bottom-[12%] rounded-none border border-neutral-300 bg-[#F7F7F5] p-4"
           >
             {stackPrints[1] ? (
               <img
@@ -382,8 +409,20 @@ function SpaceWorkspace() {
 
           {/* Top front mounted print */}
           <div
-            style={{ transform: noTilt ? undefined : 'rotate(2deg) translate(-2%, 10%)' }}
-            className="absolute inset-x-[6%] top-[12%] bottom-[10%] flex flex-col rounded-none border border-neutral-300 bg-pure-mat p-5 transition-transform duration-200 ease-[var(--ease-stage)] group-hover:-translate-y-1"
+            style={{
+              transform: noTilt
+                ? undefined
+                : stackHovered
+                  ? 'rotate(0deg) translate(-2%, 6%)'
+                  : 'rotate(2deg) translate(-2%, 10%)',
+              transition: noTilt
+                ? 'none'
+                : 'transform 340ms var(--ease-cinema), border-color 220ms var(--ease-kiln)',
+            }}
+            className={cn(
+              'absolute inset-x-[6%] top-[12%] bottom-[10%] flex flex-col rounded-none border bg-pure-mat p-5',
+              studioNotice ? 'border-cobalt-run' : 'border-neutral-300',
+            )}
           >
             <div className="relative flex-1 overflow-hidden border border-neutral-200 bg-neutral-100">
               {stackPrints[0] ? (
@@ -417,6 +456,10 @@ function SpaceWorkspace() {
             type="button"
             data-owner-audit-ledger="true"
             onClick={() => setAuditOpen(true)}
+            onMouseEnter={() => setLedgerHovered(true)}
+            onMouseLeave={() => setLedgerHovered(false)}
+            onFocus={() => setLedgerHovered(true)}
+            onBlur={() => setLedgerHovered(false)}
             aria-label="打开 Owner 专属只读审计日志 LOG / 审计"
             style={{
               position: 'absolute',
@@ -424,9 +467,17 @@ function SpaceWorkspace() {
               top: `${ledgerTop}%`,
               width: `${ledgerW}%`,
               height: `${ledgerH}%`,
-              transform: noTilt ? undefined : 'rotate(11deg)',
+              transform: noTilt
+                ? undefined
+                : ledgerHovered
+                  ? 'rotate(8.5deg) translateY(-5px)'
+                  : 'rotate(11deg)',
+              animationDelay: '210ms',
+              transition: noTilt
+                ? 'none'
+                : 'transform 300ms var(--ease-cinema), border-color 180ms var(--ease-kiln)',
             }}
-            className="group z-20 flex flex-col justify-center rounded-none border border-neutral-700 bg-[#151618] p-6 text-left transition-transform duration-200 ease-[var(--ease-stage)] hover:-translate-y-1 hover:border-cobalt-run focus-visible:outline-2 focus-visible:outline-cobalt-run"
+            className="harbor-screen-enter group z-20 flex flex-col justify-center rounded-none border border-neutral-700 bg-[#151618] p-6 text-left hover:border-cobalt-run focus-visible:outline-2 focus-visible:outline-cobalt-run"
           >
             {/* Subtle bookbinding spine crease on left */}
             <span
@@ -524,44 +575,51 @@ function SpaceWorkspace() {
         </div>
       ) : (
         /* Desktop 90-deg Overhead Concrete Curatorial Desk */
-        <ViewportStage
-          plateSrc={`/${plate.file}`}
-          plateWidth={plate.width}
-          plateHeight={plate.height}
-          plateAlt="Harbor Space 90° 俯拍清水水泥策展工作桌面"
-          backdropColor="#1A1A1A"
-          mode="cover"
-          renderStageOverlay={renderDeskOverlay}
-        >
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
-            <HarborTopBar
-              activeRoute="space"
-              tone="neutral"
-              showSpaceLink={true}
-              useApexRouter={false}
-              rightExtra={sessionActions}
-            />
-          </div>
+        <div className="overflow-hidden">
+          <div className="harbor-lens-enter" style={lensDiveStyle}>
+            <ViewportStage
+              plateSrc={`/${plate.file}`}
+              plateWidth={plate.width}
+              plateHeight={plate.height}
+              plateAlt="Harbor Space 90° 俯拍清水水泥策展工作桌面"
+              backdropColor="#1A1A1A"
+              mode="cover"
+              renderStageOverlay={renderDeskOverlay}
+            >
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
+                <HarborTopBar
+                  activeRoute="space"
+                  tone="neutral"
+                  showSpaceLink={true}
+                  useApexRouter={false}
+                  rightExtra={sessionActions}
+                />
+              </div>
 
-          {/* Top-center floating feedback notices (errors & publish success) */}
-          {(activeStudioError || studioNotice) && (
-            <div className="pointer-events-auto absolute top-[68px] left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
-              {activeStudioError && (
-                <p
-                  role="alert"
-                  className="rounded-none border border-oxide-border bg-oxide-alert-bg px-4 py-2.5 text-sm font-medium text-oxide-alert"
-                >
-                  {activeStudioError}
-                </p>
+              {/* Top-center floating feedback notices (errors & publish success) */}
+              {(activeStudioError || studioNotice) && (
+                <div className="pointer-events-auto absolute top-[68px] left-1/2 z-30 w-full max-w-xl -translate-x-1/2 px-4">
+                  {activeStudioError && (
+                    <p
+                      role="alert"
+                      className="harbor-fade-enter rounded-none border border-oxide-border bg-oxide-alert-bg px-4 py-2.5 text-sm font-medium text-oxide-alert"
+                    >
+                      {activeStudioError}
+                    </p>
+                  )}
+                  {studioNotice && (
+                    <p
+                      data-studio-notice="true"
+                      className="harbor-fade-enter mt-1 rounded-none border border-cobalt-run bg-drip-ghost px-4 py-2.5 text-sm font-medium text-glassy-sapphire"
+                    >
+                      {studioNotice}
+                    </p>
+                  )}
+                </div>
               )}
-              {studioNotice && (
-                <p className="mt-1 rounded-none border border-cobalt-run bg-drip-ghost px-4 py-2.5 text-sm font-medium text-glassy-sapphire">
-                  {studioNotice}
-                </p>
-              )}
-            </div>
-          )}
-        </ViewportStage>
+            </ViewportStage>
+          </div>
+        </div>
       )}
 
       {/* 0-deg Sharp Artwork Library & Edit Drawer */}
@@ -702,14 +760,21 @@ function SpaceWorkspace() {
 
 interface SpaceAppProps {
   queryClient?: QueryClient;
+  transitionMs?: number;
 }
 
-export function SpaceApp({ queryClient }: SpaceAppProps) {
+export function SpaceApp({ queryClient, transitionMs }: SpaceAppProps) {
   const [client] = useState(() => queryClient ?? createHarborQueryClient());
 
   return (
     <QueryClientProvider client={client}>
-      <SpaceWorkspace />
+      <TransitionProvider
+        surface="space"
+        exitDurationMs={transitionMs}
+        enterDurationMs={transitionMs === 0 ? 0 : undefined}
+      >
+        <SpaceWorkspace />
+      </TransitionProvider>
     </QueryClientProvider>
   );
 }

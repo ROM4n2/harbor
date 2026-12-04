@@ -95,7 +95,7 @@ export function PublishArtworkForm({
         {metaDrawerOpen && (
           <div
             data-step02-sheet="true"
-            className="absolute inset-x-0 bottom-0 z-20 max-h-[86%] overflow-y-auto rounded-none border-t border-ink-black bg-pure-mat/98 p-4 text-ink-black"
+            className="harbor-sheet-enter absolute inset-x-0 bottom-0 z-20 max-h-[86%] overflow-y-auto rounded-none border-t border-ink-black bg-pure-mat/98 p-4 text-ink-black"
           >
             <div className="mb-3 flex items-center justify-between border-b border-neutral-200 pb-2">
               <span className="font-mono text-xs font-semibold tracking-[0.06em] text-ink-black">
