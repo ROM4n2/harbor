@@ -1,0 +1,16 @@
+# Host-level Harbor jails. Real client IP is available via nginx PROXY protocol.
+# Install to /etc/fail2ban/jail.d/harbor.local and run: fail2ban-client reload
+
+[recidive]
+enabled  = true
+logpath  = /var/log/fail2ban.log
+bantime  = 1w
+findtime = 1d
+maxretry = 3
+
+[nginx-limit-req]
+enabled  = true
+logpath  = /srv/harbor/logs/nginx/error.log
+maxretry = 20
+findtime = 1m
+bantime  = 1h

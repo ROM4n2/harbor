@@ -6,6 +6,13 @@ services:
     image: ${HARBOR_WEB_IMAGE:-harbor-web:m2}
     container_name: harbor-web
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
     network_mode: host
     environment:
       HARBOR_DOMAIN: ${HARBOR_DOMAIN}
@@ -20,6 +27,7 @@ services:
       - ../nginx/http.conf.template:/etc/nginx/templates/http.conf.template:ro
       - ${HARBOR_SSL_CERT_DIR}:/etc/nginx/certs:ro
       - harbor-media:/var/lib/harbor/media:ro
+      - ../../logs/nginx:/var/log/nginx
     ulimits:
       nofile:
         soft: 65536
@@ -38,8 +46,17 @@ services:
     image: ${HARBOR_API_IMAGE:-harbor-api:m2}
     container_name: harbor-api
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
     networks:
       - harbor-net
+    cap_drop:
+      - ALL
     ports:
       - "127.0.0.1:${HARBOR_API_PORT}:8080"
     environment:
@@ -78,6 +95,13 @@ services:
     image: postgres:16-alpine
     container_name: harbor-postgres
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
     networks:
       - harbor-net
     environment:
@@ -101,6 +125,13 @@ services:
     image: redis:7-alpine
     container_name: harbor-redis
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
     networks:
       - harbor-net
     command:
