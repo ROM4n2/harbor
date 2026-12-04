@@ -186,6 +186,8 @@ describe('harborApi client, queryClient, and SSOT limits', () => {
       { ...base, id: 'data', cover_url: 'data:image/webp;base64,AAAA' },
       { ...base, id: 'same-origin', cover_url: sameOriginUrl },
       { ...base, id: 'scheme-relative', cover_url: '//tracker.example/pixel' },
+      { ...base, id: 'backslash-relative', cover_url: '/\\tracker.example/pixel' },
+      { ...base, id: 'tab-relative', cover_url: '/\t/tracker.example/pixel' },
       { ...base, id: 'javascript', cover_url: 'javascript:alert(1)' },
     ];
     vi.stubGlobal(
@@ -206,6 +208,8 @@ describe('harborApi client, queryClient, and SSOT limits', () => {
       ['data', 'data:image/webp;base64,AAAA'],
       ['same-origin', sameOriginUrl],
       ['scheme-relative', ''],
+      ['backslash-relative', ''],
+      ['tab-relative', ''],
       ['javascript', ''],
     ]);
     expect(result.items[0].thumbUrl).toBe('');

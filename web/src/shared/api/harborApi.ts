@@ -66,9 +66,8 @@ interface RawArtwork {
 function safeMediaUrl(value: string | undefined): string {
   if (!value) return '';
   const raw = value.trim();
-  if (!raw) return '';
+  if (!raw || /[\s\\]/.test(raw)) return '';
   if (raw.startsWith('blob:') || raw.startsWith('data:image/')) return raw;
-  if (raw.startsWith('/')) return raw.startsWith('//') ? '' : raw;
 
   try {
     const parsed = new URL(raw, window.location.href);

@@ -92,18 +92,18 @@ func TestVerifyPassword_RejectsExcessivePHCParameters(t *testing.T) {
 }
 
 func TestParseArgon2idPHC_AcceptsDocumentedUpperBounds(t *testing.T) {
-	salt := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("s"), maxArgonSaltLen))
-	hash := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("h"), maxArgonHashLen))
-	encoded := phcWithParams(maxArgonMemoryKiB, maxArgonTime, maxArgonThreads, salt, hash)
+	salt := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("s"), 64))
+	hash := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte("h"), 128))
+	encoded := phcWithParams(256*1024, 10, 8, salt, hash)
 
 	mem, iter, threads, gotSalt, gotHash, err := parseArgon2idPHC(encoded)
 	if err != nil {
 		t.Fatalf("expected boundary PHC to parse, got %v", err)
 	}
-	if mem != maxArgonMemoryKiB || iter != maxArgonTime || threads != maxArgonThreads {
-		t.Fatalf("parsed params = (%d,%d,%d), want (%d,%d,%d)", mem, iter, threads, maxArgonMemoryKiB, maxArgonTime, maxArgonThreads)
+	if mem != 256*1024 || iter != 10 || threads != 8 {
+		t.Fatalf("parsed params = (%d,%d,%d), want (262144,10,8)", mem, iter, threads)
 	}
-	if len(gotSalt) != maxArgonSaltLen || len(gotHash) != maxArgonHashLen {
-		t.Fatalf("parsed salt/hash lengths = (%d,%d), want (%d,%d)", len(gotSalt), len(gotHash), maxArgonSaltLen, maxArgonHashLen)
+	if len(gotSalt) != 64 || len(gotHash) != 128 {
+		t.Fatalf("parsed salt/hash lengths = (%d,%d), want (64,128)", len(gotSalt), len(gotHash))
 	}
 }

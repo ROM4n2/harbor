@@ -24,22 +24,24 @@ func newOriginTestRouter(t *testing.T) *gin.Engine {
 func TestRequireSameOrigin(t *testing.T) {
 	r := newOriginTestRouter(t)
 	cases := []struct {
-		name    string
-		method  string
-		target  string
-		origin  string
-		referer string
-		want    int
+		name           string
+		method         string
+		target         string
+		origin         string
+		referer        string
+		forwardedProto string
+		want           int
 	}{
-		{"same_origin_post", http.MethodPost, "http://example.com/write", "http://example.com", "", http.StatusOK},
-		{"same_origin_referer", http.MethodPost, "http://example.com/write", "", "http://example.com/page", http.StatusOK},
-		{"sibling_subdomain", http.MethodPost, "http://example.com/write", "https://art.example.com", "", http.StatusForbidden},
-		{"cross_site", http.MethodPost, "http://example.com/write", "https://evil.test", "", http.StatusForbidden},
-		{"missing_both", http.MethodPost, "http://example.com/write", "", "", http.StatusForbidden},
-		{"malformed_origin", http.MethodPost, "http://example.com/write", "not a url", "", http.StatusForbidden},
-		{"scheme_mismatch", http.MethodPost, "https://example.com/write", "http://example.com", "", http.StatusForbidden},
-		{"get_unaffected", http.MethodGet, "http://example.com/read", "", "", http.StatusOK},
-		{"options_unaffected", http.MethodOptions, "http://example.com/write", "https://evil.test", "", http.StatusOK},
+		{name: "same_origin_post", method: http.MethodPost, target: "http://example.com/write", origin: "http://example.com", want: http.StatusOK},
+		{name: "same_origin_referer", method: http.MethodPost, target: "http://example.com/write", referer: "http://example.com/page", want: http.StatusOK},
+		{name: "sibling_subdomain", method: http.MethodPost, target: "http://example.com/write", origin: "https://art.example.com", want: http.StatusForbidden},
+		{name: "cross_site", method: http.MethodPost, target: "http://example.com/write", origin: "https://evil.test", want: http.StatusForbidden},
+		{name: "missing_both", method: http.MethodPost, target: "http://example.com/write", want: http.StatusForbidden},
+		{name: "malformed_origin", method: http.MethodPost, target: "http://example.com/write", origin: "not a url", want: http.StatusForbidden},
+		{name: "scheme_mismatch", method: http.MethodPost, target: "https://example.com/write", origin: "http://example.com", want: http.StatusForbidden},
+		{name: "forwarded_proto_mismatch", method: http.MethodPost, target: "http://example.com/write", origin: "http://example.com", forwardedProto: "https", want: http.StatusForbidden},
+		{name: "get_unaffected", method: http.MethodGet, target: "http://example.com/read", want: http.StatusOK},
+		{name: "options_unaffected", method: http.MethodOptions, target: "http://example.com/write", origin: "https://evil.test", want: http.StatusOK},
 	}
 
 	for _, tc := range cases {
@@ -50,6 +52,9 @@ func TestRequireSameOrigin(t *testing.T) {
 			}
 			if tc.referer != "" {
 				req.Header.Set("Referer", tc.referer)
+			}
+			if tc.forwardedProto != "" {
+				req.Header.Set("X-Forwarded-Proto", tc.forwardedProto)
 			}
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, req)

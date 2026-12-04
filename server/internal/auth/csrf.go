@@ -24,7 +24,7 @@ func RequireSameOrigin(logger *slog.Logger) gin.HandlerFunc {
 		if source == "" {
 			source = strings.TrimSpace(c.GetHeader("Referer"))
 		}
-		if !isSameOrigin(source, c.Request) {
+		if !isSameOrigin(source, c) {
 			httperr.WriteError(c, logger, httperr.Forbidden("cross-origin request rejected", nil))
 			return
 		}
@@ -41,7 +41,7 @@ func isSafeMethod(method string) bool {
 	}
 }
 
-func isSameOrigin(source string, r *http.Request) bool {
+func isSameOrigin(source string, c *gin.Context) bool {
 	if source == "" {
 		return false
 	}
@@ -49,10 +49,17 @@ func isSameOrigin(source string, r *http.Request) bool {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return false
 	}
-	if !strings.EqualFold(parsed.Host, r.Host) {
+	if !strings.EqualFold(parsed.Host, c.Request.Host) {
 		return false
 	}
-	if requestScheme := r.URL.Scheme; requestScheme != "" && !strings.EqualFold(parsed.Scheme, requestScheme) {
+	requestScheme := strings.TrimSpace(c.GetHeader("X-Forwarded-Proto"))
+	if requestScheme == "" {
+		requestScheme = c.Request.URL.Scheme
+	}
+	if requestScheme == "" && c.Request.TLS != nil {
+		requestScheme = "https"
+	}
+	if requestScheme != "" && !strings.EqualFold(parsed.Scheme, requestScheme) {
 		return false
 	}
 	return true
