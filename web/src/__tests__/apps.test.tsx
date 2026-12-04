@@ -391,13 +391,13 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       expect(shadeLayer?.style.mixBlendMode).toBe('multiply');
       fireEvent.click(slotBtn);
 
-      // Flush double-rAF + 380ms enter flight
+      // Flush double-rAF + 340ms decoupled cinema reveal
       await act(async () => {
-        vi.advanceTimersByTime(420);
+        vi.advanceTimersByTime(380);
       });
 
       const camera = desktopRender.container.querySelector('[data-art-camera="true"]') as HTMLDivElement;
-      expect(camera.style.transform).toBe('scale(1.32) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1.24) translateZ(0)');
       const dialog = screen.getByRole('dialog');
       expect(dialog.getAttribute('data-focus-phase')).toBe('open');
       // 0-deg focused lightbox frame & image must be 100% filter-free lossless
@@ -408,16 +408,18 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
       ).toBe('1');
 
-      // Exit via Esc: caption hides immediately, camera returns to scale(1) translateZ(0), unmounts after 320ms + 1 handover rAF
+      // Exit via Esc: frame & caption fade out in 200ms, camera returns to scale(1) translateZ(0), unmounts at 260ms
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(camera.style.transform).toBe('scale(1) translateZ(0)');
       expect(dialog.getAttribute('data-focus-phase')).toBe('exiting');
+      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(focusFrame.style.opacity).toBe('0');
       expect(
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
       ).toBe('0');
 
       await act(async () => {
-        vi.advanceTimersByTime(380);
+        vi.advanceTimersByTime(280);
       });
       expect(screen.queryByRole('dialog')).toBeNull();
       desktopRender.unmount();
@@ -463,7 +465,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     }
   });
 
-  it('keeps permanent GPU compositor layer, opacity-only dimmer, locked transform-origin during exit, and 0-frame wall handover across rapid Slot 1/2/3 cycles', async () => {
+  it('uses decoupled gallery dolly (1->1.24) + #121212 dimmer (0.88) + centered quiet reveal without hiding wall slots or FLIP handover', async () => {
     try {
       vi.stubGlobal(
         'fetch',
@@ -511,54 +513,81 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       // Idle: permanent GPU layer + always-mounted zero-blur opacity dimmer
       expect(camera.style.transform).toBe('scale(1) translateZ(0)');
       expect(camera.style.willChange).toBe('transform');
+      expect(camera.style.filter).toBe('');
       expect(dimmer).not.toBeNull();
       expect(dimmer.style.opacity).toBe('0');
       expect(dimmer.className).not.toContain('backdrop-blur');
-      // Wall slots must switch opacity atomically (no transition-opacity fade lag)
-      expect(slot1.className).not.toContain('transition-opacity');
 
       vi.useFakeTimers();
 
-      // Open Slot 1 -> Slot 2/3 stay mounted & visible; only Slot 1 hides after cover
+      // Open Slot 1 -> initial pre-rAF frame is centered scale(0.95) + opacity 0 (zero FLIP matrix3d)
       fireEvent.click(slot1);
+      const dialog = screen.getByRole('dialog');
+      const focusFrame = dialog.querySelector('[data-focus-stage-frame="true"]') as HTMLElement;
+      const caption = dialog.querySelector('[data-focus-caption="true"]') as HTMLElement;
+      expect(focusFrame.style.transformOrigin).toBe('center center');
+      expect(focusFrame.style.transform).toBe('scale(0.95) translateZ(0)');
+      expect(focusFrame.style.opacity).toBe('0');
+
+      // Flush double-rAF -> staggered reveal starts (frame 60ms delay, caption 120ms delay)
       await act(async () => {
-        vi.advanceTimersByTime(420);
+        vi.advanceTimersByTime(40);
       });
-      expect(camera.style.transform).toBe('scale(1.32) translateZ(0)');
-      expect(dimmer.style.opacity).toBe('0.72');
-      expect(slot1.style.opacity).toBe('0');
-      expect(slot2.style.opacity).toBe('1');
-      expect(slot3.style.opacity).toBe('1');
+      expect(camera.style.transform).toBe('scale(1.24) translateZ(0)');
+      expect(camera.style.transition).toContain('340ms');
+      expect(dimmer.style.opacity).toBe('0.88');
+      expect(focusFrame.style.transform).toBe('scale(1) translateZ(0)');
+      expect(focusFrame.style.opacity).toBe('1');
+      expect(focusFrame.style.transition).toContain('60ms');
+      expect(caption.style.opacity).toBe('1');
+      expect(caption.style.transition).toContain('120ms');
+
+      // Wall artworks NEVER hide or unmount at any point (no opacity: 0 handover)
+      expect(slot1.style.opacity).not.toBe('0');
+      expect(slot2.style.opacity).not.toBe('0');
+      expect(slot3.style.opacity).not.toBe('0');
+
+      await act(async () => {
+        vi.advanceTimersByTime(340);
+      });
+      expect(dialog.getAttribute('data-focus-phase')).toBe('open');
 
       const lockedOrigin = camera.style.transformOrigin;
-      // Step to Slot 2 while open, then press Escape -> transform-origin MUST stay locked on exit
+      // Step to Slot 2 while open, then press Escape -> transform-origin stays locked for full 260ms exit
       fireEvent.keyDown(window, { key: 'ArrowRight' });
-      expect(slot1.style.opacity).toBe('1');
-      expect(slot2.style.opacity).toBe('0');
+      expect(slot1.style.opacity).not.toBe('0');
+      expect(slot2.style.opacity).not.toBe('0');
 
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(camera.style.transformOrigin).toBe(lockedOrigin);
       expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.transition).toContain('260ms');
       expect(dimmer.style.opacity).toBe('0');
-      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(focusFrame.style.opacity).toBe('0');
+      expect(focusFrame.style.transition).toContain('200ms');
+      expect(caption.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(caption.style.opacity).toBe('0');
+      expect(caption.style.transition).toContain('200ms');
 
-      // Advance exactly 320ms: wall slot restores opacity: 1 BEFORE next-frame FLIP unmount
+      // At 200ms preview is invisible, dialog stays mounted until 260ms so camera origin remains locked
       await act(async () => {
-        vi.advanceTimersByTime(320);
+        vi.advanceTimersByTime(220);
       });
-      expect(slot2.style.opacity).toBe('1');
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      expect(camera.style.transformOrigin).toBe(lockedOrigin);
 
-      // Advance one animation frame: FLIP overlay cleanly unmounts, GPU layer stays permanently warm
+      // At 260ms exit finishes cleanly -> dialog unmounts, permanent GPU layer & 3 wall slots intact
       await act(async () => {
-        vi.advanceTimersByTime(40);
+        vi.advanceTimersByTime(50);
       });
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(camera.style.transform).toBe('scale(1) translateZ(0)');
       expect(camera.style.willChange).toBe('transform');
       expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(3);
-      expect(slot1.style.opacity).toBe('1');
-      expect(slot2.style.opacity).toBe('1');
-      expect(slot3.style.opacity).toBe('1');
+      expect(slot1.style.opacity).not.toBe('0');
+      expect(slot2.style.opacity).not.toBe('0');
+      expect(slot3.style.opacity).not.toBe('0');
     } finally {
       vi.useRealTimers();
     }

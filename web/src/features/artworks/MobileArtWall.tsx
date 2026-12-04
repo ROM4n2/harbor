@@ -1,6 +1,5 @@
 import { RefreshCw } from 'lucide-react';
 import { ALL_CATEGORY } from '@/features/artworks/ArtworkGallery';
-import type { ArtworkFocusOrigin } from '@/features/artworks/focusOrigin';
 import { TransitionLink } from '@/shared/stage/TransitionContext';
 import { HARBOR_URLS } from '@/shared/stage/geometry';
 import type { ArtworkItem } from '@/shared/types/content';
@@ -18,9 +17,7 @@ interface MobileArtWallProps {
   onRetry: () => void;
   focusActive: boolean;
   focusTransitionMs: number;
-  hiddenArtworkId: string | null;
-  registerFrameRef: (artworkId: string, el: HTMLButtonElement | null) => void;
-  onSelectArtwork: (artwork: ArtworkItem, origin: ArtworkFocusOrigin) => void;
+  onSelectArtwork: (artwork: ArtworkItem, aspectRatio?: number) => void;
 }
 
 export function MobileArtWall({
@@ -36,8 +33,6 @@ export function MobileArtWall({
   onRetry,
   focusActive,
   focusTransitionMs,
-  hiddenArtworkId,
-  registerFrameRef,
   onSelectArtwork,
 }: MobileArtWallProps) {
   const chromeFadeStyle = {
@@ -46,23 +41,12 @@ export function MobileArtWall({
   };
 
   const handleCardClick = (artwork: ArtworkItem, buttonEl: HTMLButtonElement) => {
-    const rect = buttonEl.getBoundingClientRect();
     const imgEl = buttonEl.querySelector('img');
     const naturalRatio =
       imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0
         ? imgEl.naturalWidth / imgEl.naturalHeight
         : undefined;
-    onSelectArtwork(artwork, {
-      rect: {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
-      aspectRatio: naturalRatio,
-      source: 'mobile-wall',
-    });
+    onSelectArtwork(artwork, naturalRatio);
   };
 
   return (
@@ -146,23 +130,19 @@ export function MobileArtWall({
 
         {!isPending && !isError && artworks.length > 0 && (
           <div className="flex flex-col items-center gap-[15dvh] pt-[29dvh] pb-[28dvh]">
-            {artworks.map((artwork, idx) => {
-              const isHidden = hiddenArtworkId === artwork.id;
-              return (
+            {artworks.map((artwork, idx) => (
                 <article
                   key={artwork.id}
                   data-mobile-artwork-item={artwork.id}
                   style={{ scrollSnapAlign: 'center' }}
                   className="flex w-full flex-col items-center"
                 >
-                  {/* 0-deg Straight-On Archival Pure #FFFFFF Matboard (86vw, 0px sharp corners) */}
+                  {/* 0-deg Straight-On Archival Pure #FFFFFF Matboard (86vw, 0px sharp corners; permanently visible) */}
                   <button
-                    ref={(el) => registerFrameRef(artwork.id, el)}
                     type="button"
                     data-mobile-matboard={artwork.id}
                     aria-label={`聚焦赏析 ${artwork.title}（${artwork.year} · ${artwork.category}）`}
                     onClick={(event) => handleCardClick(artwork, event.currentTarget)}
-                    style={{ opacity: isHidden ? 0 : 1 }}
                     className="group block w-[86vw] max-w-[360px] rounded-none border border-black/30 bg-pure-mat p-5 text-left focus-visible:outline-2 focus-visible:outline-pure-mat"
                   >
                     <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-pure-mat [container-type:size]">
@@ -210,8 +190,7 @@ export function MobileArtWall({
                     点击聚焦赏析
                   </p>
                 </article>
-              );
-            })}
+              ))}
           </div>
         )}
         </div>

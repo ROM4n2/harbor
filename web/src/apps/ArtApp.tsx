@@ -6,13 +6,11 @@ import {
   ArtworkGallery,
   filterPublicArtworks,
 } from '@/features/artworks/ArtworkGallery';
-import { ArtworkLightbox, type FocusStagePhase } from '@/features/artworks/ArtworkLightbox';
+import { ArtworkLightbox } from '@/features/artworks/ArtworkLightbox';
 import { MobileArtWall } from '@/features/artworks/MobileArtWall';
 import {
   computeCameraOriginPercent,
   quadCenter,
-  quadToBoundingRect,
-  type ArtworkFocusOrigin,
   type FocusRect,
 } from '@/features/artworks/focusOrigin';
 import { HarborApiError, fetchPublicArtworks } from '@/shared/api/harborApi';
@@ -67,6 +65,10 @@ const WALL_SLOT_ORDER = [
 ] as const;
 
 const MUSEUM_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const CAMERA_ENTER_MS = 340;
+const CAMERA_EXIT_MS = 260;
+const CAMERA_ZOOM_SCALE = 1.24;
+const DIMMER_OPACITY = 0.88;
 
 function useIsCompactViewport(): boolean {
   const [compact, setCompact] = useState<boolean>(() => {
@@ -110,8 +112,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const [activeWork, setActiveWork] = useState<ArtworkItem | null>(null);
   const [isFocused, setIsFocused] = useState<boolean>(false);
   const [focusSessionKey, setFocusSessionKey] = useState<number>(0);
-  const [focusOrigin, setFocusOrigin] = useState<ArtworkFocusOrigin | null>(null);
-  const [hiddenArtworkId, setHiddenArtworkId] = useState<string | null>(null);
+  const [focusAspectRatio, setFocusAspectRatio] = useState<number | undefined>(undefined);
   const [cameraOrigin, setCameraOrigin] = useState<string>('50% 50%');
   const [cameraDollyActive, setCameraDollyActive] = useState<boolean>(false);
 
@@ -121,8 +122,6 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const stageSectionRef = useRef<HTMLElement | null>(null);
   const latestStageMetricsRef = useRef<StageMetrics | null>(null);
   const wallButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const mobileFrameRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const archiveCardRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const { data, isPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['public-artworks'],
@@ -164,25 +163,6 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const activeArtwork = safeActiveIdx >= 0 ? featuredArtworks[safeActiveIdx] : null;
   const activeWallSlot = safeActiveIdx >= 0 ? WALL_SLOT_ORDER[safeActiveIdx] : null;
 
-  const registerMobileFrameRef = useCallback(
-    (artworkId: string, el: HTMLButtonElement | null) => {
-      if (el) {
-        mobileFrameRefs.current.set(artworkId, el);
-      } else {
-        mobileFrameRefs.current.delete(artworkId);
-      }
-    },
-    [],
-  );
-
-  const registerArchiveCardRef = useCallback((artworkId: string, el: HTMLElement | null) => {
-    if (el) {
-      archiveCardRefs.current.set(artworkId, el);
-    } else {
-      archiveCardRefs.current.delete(artworkId);
-    }
-  }, []);
-
   const captureUnscaledDesktopStage = useCallback((): {
     stageRect: FocusRect;
     planeRect: FocusRect;
@@ -217,124 +197,48 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
     };
   }, []);
 
-  const buildWallSlotOrigin = useCallback(
-    (
-      slotIdx: number,
-      artworkId: string,
-      rects: { stageRect: FocusRect; planeRect: FocusRect } | null,
-    ): ArtworkFocusOrigin | null => {
-      const slotDef = WALL_SLOT_ORDER[slotIdx];
-      if (!slotDef || !rects) return null;
-      const spec = plate.wall_slots[slotDef.key];
-      const [tl, tr, br, bl] = spec.corners;
-      const quadCorners: QuadCorners = [
-        [rects.planeRect.left + tl[0] * rects.planeRect.width, rects.planeRect.top + tl[1] * rects.planeRect.height],
-        [rects.planeRect.left + tr[0] * rects.planeRect.width, rects.planeRect.top + tr[1] * rects.planeRect.height],
-        [rects.planeRect.left + br[0] * rects.planeRect.width, rects.planeRect.top + br[1] * rects.planeRect.height],
-        [rects.planeRect.left + bl[0] * rects.planeRect.width, rects.planeRect.top + bl[1] * rects.planeRect.height],
-      ];
-      return {
-        rect: quadToBoundingRect(quadCorners),
-        quadCorners,
-        center: quadCenter(quadCorners),
-        aspectRatio: readNaturalAspect(wallButtonRefs.current.get(artworkId)),
-        source: 'wall-slot',
-      };
-    },
-    [plate.wall_slots],
-  );
-
-  const getOriginForArtwork = useCallback(
-    (artworkId: string): ArtworkFocusOrigin | null => {
-      if (isCompact) {
-        const el = mobileFrameRefs.current.get(artworkId);
-        if (!el) return null;
-        const rect = el.getBoundingClientRect();
-        return {
-          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-          center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
-          aspectRatio: readNaturalAspect(el),
-          source: 'mobile-wall',
-        };
-      }
-
-      // Desktop: if artwork is hung on the concrete wall AND stage is visible in viewport, return exact unscaled perspective quad
-      const wallIdx = featuredArtworks.findIndex((item) => item.id === artworkId);
-      const baseRects = captureUnscaledDesktopStage();
-      if (
-        wallIdx >= 0 &&
-        baseRects &&
-        baseRects.stageRect.top < window.innerHeight * 0.75 &&
-        baseRects.stageRect.top + baseRects.stageRect.height > window.innerHeight * 0.25
-      ) {
-        return buildWallSlotOrigin(wallIdx, artworkId, baseRects);
-      }
-
-      const cardEl = archiveCardRefs.current.get(artworkId);
-      if (cardEl) {
-        const rect = cardEl.getBoundingClientRect();
-        return {
-          rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-          center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
-          aspectRatio: readNaturalAspect(cardEl),
-          source: 'archive-card',
-        };
-      }
-
-      return null;
-    },
-    [buildWallSlotOrigin, captureUnscaledDesktopStage, featuredArtworks, isCompact],
-  );
+  const getWallAspectRatio = useCallback((artworkId: string): number | undefined => {
+    return readNaturalAspect(wallButtonRefs.current.get(artworkId));
+  }, []);
 
   const openWallSlotFocus = (artwork: ArtworkItem, slotIdx: number) => {
+    const slotDef = WALL_SLOT_ORDER[slotIdx];
     const baseRects = captureUnscaledDesktopStage();
-    const origin = buildWallSlotOrigin(slotIdx, artwork.id, baseRects);
-    if (origin && baseRects) {
-      setCameraOrigin(computeCameraOriginPercent(origin.center, baseRects.stageRect));
+    if (slotDef && baseRects) {
+      const [tl, tr, br, bl] = plate.wall_slots[slotDef.key].corners;
+      const quadCorners: QuadCorners = [
+        [baseRects.planeRect.left + tl[0] * baseRects.planeRect.width, baseRects.planeRect.top + tl[1] * baseRects.planeRect.height],
+        [baseRects.planeRect.left + tr[0] * baseRects.planeRect.width, baseRects.planeRect.top + tr[1] * baseRects.planeRect.height],
+        [baseRects.planeRect.left + br[0] * baseRects.planeRect.width, baseRects.planeRect.top + br[1] * baseRects.planeRect.height],
+        [baseRects.planeRect.left + bl[0] * baseRects.planeRect.width, baseRects.planeRect.top + bl[1] * baseRects.planeRect.height],
+      ];
+      setCameraOrigin(computeCameraOriginPercent(quadCenter(quadCorners), baseRects.stageRect));
       setCameraDollyActive(true);
     } else {
       setCameraDollyActive(false);
     }
-    setFocusOrigin(origin);
+    setFocusAspectRatio(readNaturalAspect(wallButtonRefs.current.get(artwork.id)));
     setActiveWork(artwork);
     setIsFocused(true);
     setFocusSessionKey((k) => k + 1);
   };
 
-  const openFlatFocus = (artwork: ArtworkItem, origin?: ArtworkFocusOrigin) => {
+  const openFlatFocus = (artwork: ArtworkItem, aspectRatio?: number) => {
     setCameraDollyActive(false);
-    setFocusOrigin(origin ?? null);
+    setFocusAspectRatio(aspectRatio);
     setActiveWork(artwork);
     setIsFocused(true);
     setFocusSessionKey((k) => k + 1);
   };
 
   const handleRequestClose = useCallback(() => {
-    // Lock activeWork & cameraOrigin through the full 320ms exit flight; ONLY flip isFocused=false
+    // Lock activeWork & cameraOrigin through the full 260ms exit; ONLY flip isFocused=false
     setIsFocused(false);
   }, []);
-
-  const handleRevealOrigin = useCallback(() => {
-    // Frame N handover: restore wall artwork opacity: 1 immediately BEFORE Frame N+1 unmounts FLIP cover
-    setHiddenArtworkId(null);
-  }, []);
-
-  const handleFocusPhaseChange = useCallback(
-    (nextPhase: FocusStagePhase, activeId: string | null) => {
-      if (nextPhase === 'entering' || nextPhase === 'open') {
-        setHiddenArtworkId(activeId);
-      } else if (nextPhase === 'idle') {
-        setHiddenArtworkId(null);
-        setCameraDollyActive(false);
-      }
-    },
-    [],
-  );
 
   const handleFocusCloseComplete = useCallback(() => {
     setActiveWork(null);
     setIsFocused(false);
-    setHiddenArtworkId(null);
     setCameraDollyActive(false);
   }, []);
 
@@ -346,16 +250,18 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
     el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
-  const focusTransitionMs = reducedMotion ? 120 : isFocused ? 380 : 320;
+  const focusTransitionMs = reducedMotion ? 120 : isFocused ? CAMERA_ENTER_MS : CAMERA_EXIT_MS;
 
   // Permanent GPU compositor layer: ALWAYS translateZ(0) + willChange:'transform' (never transform:none, never blur)
   const desktopCameraZoomed = !isCompact && !reducedMotion && cameraDollyActive && isFocused;
   const desktopCameraStyle: React.CSSProperties = {
     transformOrigin: cameraOrigin,
-    transform: desktopCameraZoomed ? 'scale(1.32) translateZ(0)' : 'scale(1) translateZ(0)',
+    transform: desktopCameraZoomed
+      ? `scale(${CAMERA_ZOOM_SCALE}) translateZ(0)`
+      : 'scale(1) translateZ(0)',
     transition: reducedMotion
       ? 'none'
-      : `transform ${isFocused ? 380 : 320}ms ${MUSEUM_EASE}`,
+      : `transform ${isFocused ? CAMERA_ENTER_MS : CAMERA_EXIT_MS}ms ${MUSEUM_EASE}`,
     willChange: 'transform',
   };
 
@@ -381,7 +287,6 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
             denormalizeCorners(spec.corners, metrics.renderedW, metrics.renderedH),
           );
           if (!matrix) return null;
-          const isFocusedHidden = hiddenArtworkId === artwork.id;
 
           return (
             <button
@@ -410,7 +315,6 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                 backgroundColor: slotDef.matBg,
                 border: '1.5px solid #18181A',
                 boxShadow: MUSEUM_FRAME_SHADOW,
-                opacity: isFocusedHidden ? 0 : 1,
                 animationDelay: `${idx * 75}ms`,
               }}
               className={`harbor-wall-mount group block overflow-hidden rounded-none ${slotDef.padClass} focus-visible:outline-2 focus-visible:outline-pure-mat`}
@@ -530,9 +434,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
           onRetry={() => void refetch()}
           focusActive={isFocused}
           focusTransitionMs={focusTransitionMs}
-          hiddenArtworkId={hiddenArtworkId}
-          registerFrameRef={registerMobileFrameRef}
-          onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
+          onSelectArtwork={(item, ratio) => openFlatFocus(item, ratio)}
         />
       ) : (
         /* Desktop (>= 768px): BERTH 02 Concrete Corridor Hall + Permanent GPU Dolly + Opacity Dimmer */
@@ -669,13 +571,13 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
             </div>
           </section>
 
-          {/* Permanent always-mounted GPU gallery dimmer (strictly opacity 0 <-> 0.72, zero filter:blur flicker) */}
+          {/* Permanent always-mounted GPU #121212 gallery dimmer (strictly opacity 0 <-> 0.88, zero filter:blur) */}
           <div
             aria-hidden="true"
             data-art-dimmer="true"
             data-focus-fade="true"
             style={{
-              opacity: isFocused ? 0.72 : 0,
+              opacity: isFocused ? DIMMER_OPACITY : 0,
               pointerEvents: 'none',
               transform: 'translateZ(0)',
               willChange: 'opacity',
@@ -696,9 +598,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                 artworks={publicArtworks}
                 selectedCategory={safeCategory}
                 onCategoryChange={setSelectedCategory}
-                hiddenArtworkId={hiddenArtworkId}
-                registerCardRef={registerArchiveCardRef}
-                onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
+                onSelectArtwork={(item, ratio) => openFlatFocus(item, ratio)}
               />
             </main>
           )}
@@ -710,12 +610,10 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
         isOpen={isFocused}
         sessionKey={focusSessionKey}
         artworks={lightboxArtworks}
-        origin={focusOrigin}
-        getOriginForArtwork={getOriginForArtwork}
+        aspectRatio={focusAspectRatio}
+        getAspectRatio={getWallAspectRatio}
         onSelectArtwork={(nextItem) => setActiveWork(nextItem)}
-        onPhaseChange={handleFocusPhaseChange}
         onRequestClose={handleRequestClose}
-        onRevealOrigin={handleRevealOrigin}
         onClose={handleFocusCloseComplete}
         externalDimmer={!isCompact}
         transitionMs={transitionMs}

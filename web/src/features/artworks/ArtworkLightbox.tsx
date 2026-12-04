@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
-import {
-  IDENTITY_AFFINE,
-  IDENTITY_MATRIX_3D,
-  computeFlipStartTransform,
-  computeTargetFrameRect,
-  isOriginInViewport,
-  type ArtworkFocusOrigin,
-  type FocusRect,
-} from '@/features/artworks/focusOrigin';
+import { computeTargetFrameRect, type FocusRect } from '@/features/artworks/focusOrigin';
 import { usePrefersReducedMotion } from '@/shared/stage/ViewportStage';
 import type { ArtworkItem } from '@/shared/types/content';
 
@@ -17,21 +9,20 @@ export type FocusStagePhase = 'idle' | 'entering' | 'open' | 'exiting';
 
 export interface ArtworkLightboxProps {
   artwork: ArtworkItem | null;
-  /** Explicit open boolean decoupled from `artwork` so parent keeps `activeWork` locked through exit. */
+  /** Explicit open boolean decoupled from `artwork` so parent keeps `activeWork` & `cameraOrigin` locked through exit. */
   isOpen?: boolean;
   /** Monotonic counter incremented on each fresh open so rapid reopen mid-exit starts cleanly. */
   sessionKey?: number;
   artworks?: readonly ArtworkItem[];
-  origin?: ArtworkFocusOrigin | null;
-  getOriginForArtwork?: (artworkId: string) => ArtworkFocusOrigin | null;
+  /** Optional natural width/height aspect ratio of the clicked artwork for immediate framing. */
+  aspectRatio?: number;
+  /** Optional lookup for natural aspect ratios when stepping horizontally across artworks. */
+  getAspectRatio?: (artworkId: string) => number | undefined;
   onSelectArtwork?: (artwork: ArtworkItem) => void;
-  onPhaseChange?: (phase: FocusStagePhase, activeArtworkId: string | null) => void;
-  /** Fired immediately when user requests close (parent flips `isFocused = false`, keeps `activeWork`). */
+  /** Fired immediately when user requests close (parent flips `isFocused = false`, keeps `activeWork` locked). */
   onRequestClose?: () => void;
-  /** Fired on Frame N when exit FLIP lands so wall artwork restores `opacity: 1` before Frame N+1 unmount. */
-  onRevealOrigin?: () => void;
   onClose: () => void;
-  /** When true, parent renders a permanent GPU opacity dimmer so lightbox backdrop is transparent click-only. */
+  /** When true, parent renders the permanent `#121212` GPU opacity dimmer so lightbox backdrop is transparent click-only. */
   externalDimmer?: boolean;
   /** Optional animation duration override (e.g. 0 for synchronous unit tests). */
   transitionMs?: number;
@@ -41,11 +32,27 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.5;
 const DOUBLE_TAP_ZOOM = 2.25;
-const ENTER_DURATION_MS = 380;
-const EXIT_DURATION_MS = 320;
+
+// Decoupled cinema motion timings:
+// Open (340ms): stage dollies 1 -> 1.24 & #121212 dimmer fades 0 -> 0.88;
+//               0-deg preview reveals after 60ms (280ms -> settles at 340ms);
+//               bottom caption reveals after another 60ms (120ms delay, 220ms -> settles at 340ms).
+// Close (260ms): preview & caption fade out scale(1 -> 0.96) + opacity(1 -> 0) in 200ms;
+//                dimmer fades 0.88 -> 0 & stage dollies 1.24 -> 1 over 260ms before unmount.
+const ENTER_DURATION_MS = 340;
+const FRAME_ENTER_DELAY_MS = 60;
+const FRAME_ENTER_DURATION_MS = 280;
+const CAPTION_ENTER_DELAY_MS = 120;
+const CAPTION_ENTER_DURATION_MS = 220;
+const EXIT_DURATION_MS = 260;
+const EXIT_FADE_MS = 200;
 const REDUCED_FADE_MS = 120;
-const CAPTION_DELAY_MS = 80;
+const DIMMER_TARGET_OPACITY = 0.88;
 const MUSEUM_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+const FRAME_ENTER_START_TRANSFORM = 'scale(0.95) translateZ(0)';
+const FRAME_SETTLED_TRANSFORM = 'scale(1) translateZ(0)';
+const FRAME_EXIT_TRANSFORM = 'scale(0.96) translateZ(0)';
 
 function clampZoom(next: number): number {
   return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)) * 100) / 100;
@@ -81,12 +88,10 @@ export function ArtworkLightbox({
   isOpen,
   sessionKey = 0,
   artworks,
-  origin = null,
-  getOriginForArtwork,
+  aspectRatio,
+  getAspectRatio,
   onSelectArtwork,
-  onPhaseChange,
   onRequestClose,
-  onRevealOrigin,
   onClose,
   externalDimmer = false,
   transitionMs,
@@ -98,18 +103,16 @@ export function ArtworkLightbox({
     transitionMs !== undefined ? transitionMs : reducedMotion ? REDUCED_FADE_MS : ENTER_DURATION_MS;
   const exitMs =
     transitionMs !== undefined ? transitionMs : reducedMotion ? REDUCED_FADE_MS : EXIT_DURATION_MS;
-  const captionDelayMs =
-    transitionMs === 0 || reducedMotion ? 0 : CAPTION_DELAY_MS;
 
   const [renderedArtwork, setRenderedArtwork] = useState<ArtworkItem | null>(artwork);
   const [phase, setPhase] = useState<FocusStagePhase>(artwork ? 'entering' : 'idle');
   const [targetRect, setTargetRect] = useState<FocusRect>(() => {
     const vp = getViewportSize();
-    return computeTargetFrameRect(vp.width, vp.height, origin?.aspectRatio ?? 4 / 3, vp.width < 768);
+    return computeTargetFrameRect(vp.width, vp.height, aspectRatio ?? 4 / 3, vp.width < 768);
   });
-  const [flightTransform, setFlightTransform] = useState<string>(IDENTITY_AFFINE);
-  const [flightTransition, setFlightTransition] = useState<string>('none');
-  const [frameOpacity, setFrameOpacity] = useState<number>(1);
+  const [frameTransform, setFrameTransform] = useState<string>(FRAME_SETTLED_TRANSFORM);
+  const [frameTransition, setFrameTransition] = useState<string>('none');
+  const [frameOpacity, setFrameOpacity] = useState<number>(0);
   const [backdropOpacity, setBackdropOpacity] = useState<number>(0);
   const [captionVisible, setCaptionVisible] = useState<boolean>(false);
 
@@ -123,18 +126,16 @@ export function ArtworkLightbox({
   const timerRef = useRef<number | null>(null);
   const raf1Ref = useRef<number | null>(null);
   const raf2Ref = useRef<number | null>(null);
-  const handoverRafRef = useRef<number | null>(null);
   const lastTapTimeRef = useRef<number>(0);
   const activeSessionRef = useRef<boolean>(false);
   const lastSessionKeyRef = useRef<number>(sessionKey);
   const renderedIdRef = useRef<string | null>(artwork?.id ?? null);
   const phaseRef = useRef<FocusStagePhase>(phase);
-  const onPhaseChangeRef = useRef(onPhaseChange);
+  const activeRatioRef = useRef<number>(aspectRatio ?? 4 / 3);
   const onRequestCloseRef = useRef(onRequestClose);
-  const onRevealOriginRef = useRef(onRevealOrigin);
   const onCloseRef = useRef(onClose);
-  const getOriginRef = useRef(getOriginForArtwork);
-  const originRef = useRef(origin);
+  const getAspectRatioRef = useRef(getAspectRatio);
+  const aspectRatioRef = useRef(aspectRatio);
   const gestureRef = useRef<TouchGestureState>({
     mode: 'none',
     startX: 0,
@@ -147,12 +148,10 @@ export function ArtworkLightbox({
   });
 
   phaseRef.current = phase;
-  onPhaseChangeRef.current = onPhaseChange;
   onRequestCloseRef.current = onRequestClose;
-  onRevealOriginRef.current = onRevealOrigin;
   onCloseRef.current = onClose;
-  getOriginRef.current = getOriginForArtwork;
-  originRef.current = origin;
+  getAspectRatioRef.current = getAspectRatio;
+  aspectRatioRef.current = aspectRatio;
 
   const clearScheduled = useCallback(() => {
     if (timerRef.current !== null) {
@@ -167,30 +166,21 @@ export function ArtworkLightbox({
       window.cancelAnimationFrame(raf2Ref.current);
       raf2Ref.current = null;
     }
-    if (handoverRafRef.current !== null) {
-      window.cancelAnimationFrame(handoverRafRef.current);
-      handoverRafRef.current = null;
-    }
   }, []);
 
-  // Recompute target frame rect smoothly on viewport resize while open
+  // Recompute centered target frame rect smoothly on viewport resize while open
   useEffect(() => {
     if (!renderedArtwork) return;
     const handleResize = () => {
       if (phaseRef.current !== 'open') return;
       const vp = getViewportSize();
       setTargetRect(
-        computeTargetFrameRect(
-          vp.width,
-          vp.height,
-          getOriginForArtwork?.(renderedArtwork.id)?.aspectRatio ?? origin?.aspectRatio ?? 4 / 3,
-          vp.width < 768,
-        ),
+        computeTargetFrameRect(vp.width, vp.height, activeRatioRef.current, vp.width < 768),
       );
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [getOriginForArtwork, origin?.aspectRatio, renderedArtwork]);
+  }, [renderedArtwork]);
 
   // Body scroll lock with exact scrollbar-width compensation (zero horizontal layout shift on open/close)
   useEffect(() => {
@@ -211,7 +201,7 @@ export function ArtworkLightbox({
     };
   }, [renderedArtwork]);
 
-  // Synchronize incoming `artwork` + `isOpen` + `sessionKey` into FLIP enter, step swap, or reset
+  // Synchronize incoming `artwork` + `isOpen` + `sessionKey` into quiet centered reveal, step swap, or reset
   useLayoutEffect(() => {
     if (!artwork) {
       if (phaseRef.current !== 'exiting') {
@@ -220,16 +210,15 @@ export function ArtworkLightbox({
         renderedIdRef.current = null;
         setRenderedArtwork(null);
         setPhase('idle');
+        setFrameOpacity(0);
         setBackdropOpacity(0);
         setCaptionVisible(false);
-        onRevealOriginRef.current?.();
-        onPhaseChangeRef.current?.('idle', null);
       }
       return;
     }
 
     if (!effectiveOpen) {
-      // Parent set isFocused=false while activeWork stays locked during exit flight -> do not re-enter
+      // Parent flipped isFocused=false while activeWork stays locked during 260ms exit -> do not re-enter
       return;
     }
 
@@ -246,7 +235,7 @@ export function ArtworkLightbox({
       return;
     }
 
-    // Already open -> stepping to another artwork (no new entrance flight)
+    // Already open -> stepping horizontally to another artwork (no new entrance animation)
     if (!isFreshReopen && activeSessionRef.current && phaseRef.current !== 'exiting') {
       renderedIdRef.current = artwork.id;
       setRenderedArtwork(artwork);
@@ -254,16 +243,9 @@ export function ArtworkLightbox({
       setPan({ x: 0, y: 0 });
       setDragOffset({ x: 0, y: 0 });
       const vp = getViewportSize();
-      const steppedOrigin = getOriginRef.current?.(artwork.id);
-      setTargetRect(
-        computeTargetFrameRect(
-          vp.width,
-          vp.height,
-          steppedOrigin?.aspectRatio ?? 4 / 3,
-          vp.width < 768,
-        ),
-      );
-      onPhaseChangeRef.current?.('open', artwork.id);
+      const steppedRatio = getAspectRatioRef.current?.(artwork.id) ?? 4 / 3;
+      activeRatioRef.current = steppedRatio;
+      setTargetRect(computeTargetFrameRect(vp.width, vp.height, steppedRatio, vp.width < 768));
       return;
     }
 
@@ -278,80 +260,72 @@ export function ArtworkLightbox({
     setSwapDir(0);
 
     const vp = getViewportSize();
-    const initialOrigin = originRef.current ?? getOriginRef.current?.(artwork.id) ?? null;
-    const nextRect = computeTargetFrameRect(
-      vp.width,
-      vp.height,
-      initialOrigin?.aspectRatio ?? 4 / 3,
-      vp.width < 768,
-    );
+    const initialRatio = aspectRatioRef.current ?? getAspectRatioRef.current?.(artwork.id) ?? 4 / 3;
+    activeRatioRef.current = initialRatio;
+    const nextRect = computeTargetFrameRect(vp.width, vp.height, initialRatio, vp.width < 768);
     setTargetRect(nextRect);
 
     if (enterMs === 0) {
       setPhase('open');
-      setFlightTransition('none');
-      setFlightTransform(IDENTITY_AFFINE);
+      setFrameTransition('none');
+      setFrameTransform(FRAME_SETTLED_TRANSFORM);
       setFrameOpacity(1);
-      setBackdropOpacity(1);
+      setBackdropOpacity(DIMMER_TARGET_OPACITY);
       setCaptionVisible(true);
-      onPhaseChangeRef.current?.('open', artwork.id);
       return;
     }
 
     if (reducedMotion) {
       setPhase('entering');
-      setFlightTransition('opacity 120ms linear');
-      setFlightTransform(IDENTITY_AFFINE);
+      setFrameTransition(`opacity ${REDUCED_FADE_MS}ms linear`);
+      setFrameTransform(FRAME_SETTLED_TRANSFORM);
       setFrameOpacity(0);
       setBackdropOpacity(0);
       setCaptionVisible(false);
-      onPhaseChangeRef.current?.('entering', artwork.id);
 
       raf1Ref.current = window.requestAnimationFrame(() => {
         setFrameOpacity(1);
-        setBackdropOpacity(1);
+        setBackdropOpacity(DIMMER_TARGET_OPACITY);
+        setCaptionVisible(true);
       });
       timerRef.current = window.setTimeout(() => {
         setPhase('open');
-        setCaptionVisible(true);
-        onPhaseChangeRef.current?.('open', artwork.id);
       }, REDUCED_FADE_MS);
       return;
     }
 
-    // Full Museum Dolly-In + FLIP Flight (380ms cubic-bezier(0.22, 1, 0.36, 1))
-    const flip = computeFlipStartTransform(nextRect, initialOrigin);
+    // Decoupled Cinema Reveal (340ms):
+    // Centered preview starts at scale(0.95) + opacity: 0, waits 60ms, reveals to scale(1) + opacity: 1 (280ms);
+    // Caption reveals after an extra 60ms (120ms total delay, 220ms -> settles cleanly at 340ms).
     setPhase('entering');
-    setFlightTransition('none');
-    setFlightTransform(flip.start);
-    setFrameOpacity(1);
+    setFrameTransition('none');
+    setFrameTransform(FRAME_ENTER_START_TRANSFORM);
+    setFrameOpacity(0);
     setBackdropOpacity(0);
     setCaptionVisible(false);
 
-    // Frame 1: FLIP cover is painted over wall artwork -> hide wall artwork atomically
+    // Commit initial hidden scale(0.95) state before starting the GPU reveal transition
     raf1Ref.current = window.requestAnimationFrame(() => {
-      onPhaseChangeRef.current?.('entering', artwork.id);
-      // Frame 2: start GPU transform flight
       raf2Ref.current = window.requestAnimationFrame(() => {
-        setFlightTransition(`transform ${enterMs}ms ${MUSEUM_EASE}`);
-        setFlightTransform(flip.settled);
-        setBackdropOpacity(1);
+        setFrameTransition(
+          `transform ${FRAME_ENTER_DURATION_MS}ms ${MUSEUM_EASE} ${FRAME_ENTER_DELAY_MS}ms, opacity ${FRAME_ENTER_DURATION_MS}ms ${MUSEUM_EASE} ${FRAME_ENTER_DELAY_MS}ms`,
+        );
+        setFrameTransform(FRAME_SETTLED_TRANSFORM);
+        setFrameOpacity(1);
+        setBackdropOpacity(DIMMER_TARGET_OPACITY);
+        setCaptionVisible(true);
       });
     });
 
     timerRef.current = window.setTimeout(() => {
       setPhase('open');
-      setFlightTransition('none');
-      setFlightTransform(IDENTITY_AFFINE);
-      setCaptionVisible(true);
-      onPhaseChangeRef.current?.('open', artwork.id);
     }, enterMs);
   }, [artwork, clearScheduled, effectiveOpen, enterMs, reducedMotion, sessionKey]);
 
   // Clear pending timers on unmount
   useEffect(() => () => clearScheduled(), [clearScheduled]);
 
-  // Move keyboard focus onto close control once mounted
+  // Move keyboard focus onto close control once open
   useEffect(() => {
     if (phase === 'open') {
       closeButtonRef.current?.focus({ preventScroll: true });
@@ -374,69 +348,43 @@ export function ArtworkLightbox({
       renderedIdRef.current = null;
       setPhase('idle');
       setRenderedArtwork(null);
+      setFrameOpacity(0);
       setBackdropOpacity(0);
       onRequestCloseRef.current?.();
-      onRevealOriginRef.current?.();
-      onPhaseChangeRef.current?.('idle', null);
       onCloseRef.current();
       return;
     }
 
     setPhase('exiting');
     onRequestCloseRef.current?.();
-    onPhaseChangeRef.current?.('exiting', renderedArtwork.id);
+    setBackdropOpacity(0);
 
-    const finalizeWithZeroFrameHandover = () => {
-      // Frame N: restore wall artwork opacity: 1 while FLIP cover still sits precisely over it
-      onRevealOriginRef.current?.();
-      // Frame N+1: remove FLIP cover & clear activeWork on the next animation frame
-      handoverRafRef.current = window.requestAnimationFrame(() => {
-        activeSessionRef.current = false;
-        renderedIdRef.current = null;
-        setPhase('idle');
-        setRenderedArtwork(null);
-        onPhaseChangeRef.current?.('idle', null);
-        onCloseRef.current();
-      });
+    const finalizeClose = () => {
+      activeSessionRef.current = false;
+      renderedIdRef.current = null;
+      setPhase('idle');
+      setRenderedArtwork(null);
+      onCloseRef.current();
     };
 
     if (reducedMotion) {
-      setFlightTransition(`opacity ${REDUCED_FADE_MS}ms linear`);
+      setFrameTransition(`opacity ${REDUCED_FADE_MS}ms linear`);
       setFrameOpacity(0);
-      setBackdropOpacity(0);
-      timerRef.current = window.setTimeout(finalizeWithZeroFrameHandover, REDUCED_FADE_MS);
+      timerRef.current = window.setTimeout(finalizeClose, REDUCED_FADE_MS);
       return;
     }
 
-    const vp = getViewportSize();
-    const exitOrigin = getOriginRef.current?.(renderedArtwork.id) ?? originRef.current ?? null;
-    const canReturnToOrigin = isOriginInViewport(exitOrigin, vp.width, vp.height);
+    // Decoupled Cinema Close (260ms total):
+    // Centered preview & caption fade out scale(1 -> 0.96) + opacity(1 -> 0) in 200ms while
+    // backdrop (0.88 -> 0) and stage dolly (1.24 -> 1) finish settling at 260ms.
+    setFrameTransition(
+      `transform ${EXIT_FADE_MS}ms ${MUSEUM_EASE}, opacity ${EXIT_FADE_MS}ms ${MUSEUM_EASE}`,
+    );
+    setFrameTransform(FRAME_EXIT_TRANSFORM);
+    setFrameOpacity(0);
 
-    if (canReturnToOrigin && exitOrigin) {
-      const exitFlip = computeFlipStartTransform(targetRect, exitOrigin);
-      if (exitFlip.usesMatrix3d) {
-        // Prime identity matrix3d so CSS Transforms L2 interpolates smoothly back into perspective quad
-        setFlightTransition('none');
-        setFlightTransform(IDENTITY_MATRIX_3D);
-        raf1Ref.current = window.requestAnimationFrame(() => {
-          setFlightTransition(`transform ${exitMs}ms ${MUSEUM_EASE}`);
-          setFlightTransform(exitFlip.start);
-          setBackdropOpacity(0);
-        });
-      } else {
-        setFlightTransition(`transform ${exitMs}ms ${MUSEUM_EASE}`);
-        setFlightTransform(exitFlip.start);
-        setBackdropOpacity(0);
-      }
-    } else {
-      setFlightTransition(`transform ${exitMs}ms ${MUSEUM_EASE}, opacity ${Math.round(exitMs * 0.85)}ms ease-out`);
-      setFlightTransform('translate3d(0px, 18px, 0px) scale(0.92, 0.92)');
-      setFrameOpacity(0);
-      setBackdropOpacity(0);
-    }
-
-    timerRef.current = window.setTimeout(finalizeWithZeroFrameHandover, exitMs);
-  }, [clearScheduled, exitMs, reducedMotion, renderedArtwork, targetRect]);
+    timerRef.current = window.setTimeout(finalizeClose, exitMs);
+  }, [clearScheduled, exitMs, reducedMotion, renderedArtwork]);
 
   const currentIndex =
     renderedArtwork && artworks && artworks.length > 1
@@ -577,7 +525,7 @@ export function ArtworkLightbox({
         setDragOffset({ x: dx * 0.6, y: 0 });
       } else if (g.axis === 'y' && dy > 0) {
         setDragOffset({ x: 0, y: dy });
-        setBackdropOpacity(Math.max(0.25, 1 - dy / 340));
+        setBackdropOpacity(DIMMER_TARGET_OPACITY * Math.max(0.25, 1 - dy / 340));
       }
     }
   };
@@ -593,11 +541,23 @@ export function ArtworkLightbox({
         requestClose();
       } else {
         setDragOffset({ x: 0, y: 0 });
-        setBackdropOpacity(1);
+        setBackdropOpacity(DIMMER_TARGET_OPACITY);
       }
     }
     g.mode = 'none';
     g.axis = 'none';
+  };
+
+  const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = event.currentTarget;
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const naturalRatio = img.naturalWidth / img.naturalHeight;
+      if (Math.abs(naturalRatio - activeRatioRef.current) > 0.02) {
+        activeRatioRef.current = naturalRatio;
+        const vp = getViewportSize();
+        setTargetRect(computeTargetFrameRect(vp.width, vp.height, naturalRatio, vp.width < 768));
+      }
+    }
   };
 
   if (!renderedArtwork || phase === 'idle') {
@@ -605,28 +565,55 @@ export function ArtworkLightbox({
   }
 
   const backdropDuration = phase === 'exiting' ? exitMs : enterMs;
-  const dragScale =
-    dragOffset.y > 0 ? Math.max(0.84, 1 - dragOffset.y / 900) : 1;
-  const activeDragTransform =
+  const dragScale = dragOffset.y > 0 ? Math.max(0.84, 1 - dragOffset.y / 900) : 1;
+  const activeFrameTransform =
     phase === 'open' && (dragOffset.x !== 0 || dragOffset.y !== 0)
       ? `translate3d(${dragOffset.x.toFixed(1)}px, ${dragOffset.y.toFixed(1)}px, 0px) scale(${dragScale.toFixed(4)})`
-      : flightTransform;
+      : frameTransform;
 
   const captionStyle: React.CSSProperties = reducedMotion
     ? {
         opacity: captionVisible ? 1 : 0,
-        transition: 'opacity 120ms linear',
+        transition: `opacity ${REDUCED_FADE_MS}ms linear`,
       }
-    : {
-        opacity: captionVisible ? 1 : 0,
-        transform: captionVisible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 12px, 0)',
-        transition: captionVisible
-          ? `opacity 260ms ${MUSEUM_EASE} ${captionDelayMs}ms, transform 260ms ${MUSEUM_EASE} ${captionDelayMs}ms`
-          : 'opacity 110ms ease-out 0ms, transform 110ms ease-out 0ms',
-      };
+    : captionVisible
+      ? {
+          opacity: 1,
+          transform: FRAME_SETTLED_TRANSFORM,
+          transition: `opacity ${CAPTION_ENTER_DURATION_MS}ms ${MUSEUM_EASE} ${CAPTION_ENTER_DELAY_MS}ms, transform ${CAPTION_ENTER_DURATION_MS}ms ${MUSEUM_EASE} ${CAPTION_ENTER_DELAY_MS}ms`,
+        }
+      : phase === 'exiting'
+        ? {
+            opacity: 0,
+            transform: FRAME_EXIT_TRANSFORM,
+            transition: `opacity ${EXIT_FADE_MS}ms ${MUSEUM_EASE} 0ms, transform ${EXIT_FADE_MS}ms ${MUSEUM_EASE} 0ms`,
+          }
+        : {
+            opacity: 0,
+            transform: 'translate3d(0px, 8px, 0px)',
+            transition: 'none',
+          };
 
-  const swapAnimationClass =
-    swapDir === 0 ? 'harbor-lightbox-frame' : 'harbor-lightbox-frame';
+  const chromeOpacityStyle: React.CSSProperties = reducedMotion
+    ? {
+        opacity: captionVisible ? 1 : 0,
+        transition: `opacity ${REDUCED_FADE_MS}ms linear`,
+      }
+    : captionVisible
+      ? {
+          opacity: 1,
+          transition: `opacity ${CAPTION_ENTER_DURATION_MS}ms ${MUSEUM_EASE} ${CAPTION_ENTER_DELAY_MS}ms`,
+        }
+      : phase === 'exiting'
+        ? {
+            opacity: 0,
+            transition: `opacity ${EXIT_FADE_MS}ms ${MUSEUM_EASE} 0ms`,
+          }
+        : {
+            opacity: 0,
+            transition: 'none',
+          };
+
   const sideArrowsFit = targetRect.left >= 56;
 
   const content = (
@@ -638,7 +625,7 @@ export function ArtworkLightbox({
       data-focus-phase={phase}
       className="neutral-surface fixed inset-0 z-50 select-none text-pure-mat"
     >
-      {/* Pure opacity backdrop (zero backdrop-blur GPU teardown; desktop dimmer lives permanently in ArtApp) */}
+      {/* Pure opacity #121212 dimmer (desktop dimmer lives permanently in ArtApp; zero backdrop-blur) */}
       <div
         aria-hidden="true"
         data-focus-backdrop="true"
@@ -654,15 +641,10 @@ export function ArtworkLightbox({
         className={externalDimmer ? 'fixed inset-0 bg-transparent' : 'fixed inset-0 bg-lightbox-bg'}
       />
 
-      {/* Minimalist top gallery controls (hidden immediately on exit, zero blue, 0px corners) */}
+      {/* Minimalist top gallery controls */}
       <div
         data-focus-fade="true"
-        style={{
-          opacity: captionVisible ? 1 : 0,
-          transition: captionVisible
-            ? `opacity 220ms ${MUSEUM_EASE}`
-            : 'opacity 100ms ease-out',
-        }}
+        style={chromeOpacityStyle}
         className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4"
       >
         <span className="pointer-events-auto min-w-0 truncate whitespace-nowrap font-mono text-xs tracking-[0.06em] text-neutral-300">
@@ -729,7 +711,7 @@ export function ArtworkLightbox({
         </div>
       </div>
 
-      {/* FLIP Shared-Element 0-deg Pure #FFFFFF Archival Matboard Frame */}
+      {/* Decoupled Centered 0-deg Pure #FFFFFF Archival Matboard Frame (no FLIP handover) */}
       <div
         ref={setViewportEl}
         data-lightbox-viewport="true"
@@ -745,10 +727,10 @@ export function ArtworkLightbox({
           top: `${targetRect.top.toFixed(2)}px`,
           width: `${targetRect.width.toFixed(2)}px`,
           height: `${targetRect.height.toFixed(2)}px`,
-          transformOrigin: '0 0',
-          transform: activeDragTransform,
+          transformOrigin: 'center center',
+          transform: activeFrameTransform,
           opacity: frameOpacity,
-          transition: dragOffset.x !== 0 || dragOffset.y !== 0 ? 'none' : flightTransition,
+          transition: dragOffset.x !== 0 || dragOffset.y !== 0 ? 'none' : frameTransition,
           willChange: 'transform, opacity',
         }}
         className="z-20 overflow-hidden rounded-none bg-pure-mat p-3 sm:p-5"
@@ -756,12 +738,14 @@ export function ArtworkLightbox({
         <div
           key={renderedArtwork.id}
           data-lightbox-artwork-id={renderedArtwork.id}
-          className={`${swapAnimationClass} flex h-full w-full items-center justify-center overflow-hidden bg-pure-mat`}
+          style={swapDir === 0 ? { animation: 'none' } : undefined}
+          className="harbor-lightbox-frame flex h-full w-full items-center justify-center overflow-hidden bg-pure-mat"
         >
           <img
             src={renderedArtwork.coverUrl}
             alt={renderedArtwork.title}
             draggable={false}
+            onLoad={handleImageLoad}
             style={{
               transform: `translate3d(${pan.x.toFixed(1)}px, ${pan.y.toFixed(1)}px, 0px) scale(${zoom})`,
               transformOrigin: 'center center',
@@ -779,13 +763,7 @@ export function ArtworkLightbox({
 
       {/* Horizontal Step Navigation Buttons (floating in outer margin when space allows) */}
       {canNavigate && sideArrowsFit && (
-        <div
-          data-focus-fade="true"
-          style={{
-            opacity: captionVisible ? 1 : 0,
-            transition: captionVisible ? `opacity 200ms ${MUSEUM_EASE}` : 'opacity 100ms ease-out',
-          }}
-        >
+        <div data-focus-fade="true" style={chromeOpacityStyle}>
           <button
             type="button"
             aria-label="上一件作品"
@@ -805,12 +783,13 @@ export function ArtworkLightbox({
         </div>
       )}
 
-      {/* Museum Wall Caption Plaque — enters 80ms after frame settles, exits first */}
+      {/* Museum Wall Caption Plaque — enters 60ms after preview (120ms total), exits scale(1->0.96) + opacity(0) in 200ms */}
       <footer
         data-focus-caption="true"
         data-focus-fade="true"
         style={{
           ...captionStyle,
+          transformOrigin: 'center center',
           paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
         }}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pt-3 sm:px-8"

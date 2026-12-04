@@ -15,13 +15,9 @@ import {
   type QuadCorners,
 } from '@/shared/stage/homography';
 import {
-  IDENTITY_AFFINE,
-  IDENTITY_MATRIX_3D,
   computeCameraOriginPercent,
-  computeFlipStartTransform,
   computeTargetFrameRect,
   quadCenter,
-  quadToBoundingRect,
 } from '@/features/artworks/focusOrigin';
 
 afterEach(() => {
@@ -234,48 +230,22 @@ describe('M1 Homography & ViewportStage Contract', () => {
     expect(spaceLink?.textContent).toContain('SPACE.');
   });
 
-  it('computes exact matrix3d perspective FLIP & affine mobile FLIP transforms for museum focus', () => {
+  it('computes centered 0-deg preview target rect and exact wall-slot camera origin percentages', () => {
     const targetDesktop = computeTargetFrameRect(1440, 900, 4 / 3, false);
+    expect(targetDesktop.left).toBeGreaterThan(75);
+    expect(targetDesktop.top).toBeGreaterThanOrEqual(76);
+    expect(Math.abs(targetDesktop.left * 2 + targetDesktop.width - 1440)).toBeLessThan(1e-4);
+
+    const targetMobile = computeTargetFrameRect(375, 812, 4 / 3, true);
+    expect(Math.abs(targetMobile.left * 2 + targetMobile.width - 375)).toBeLessThan(1e-4);
+
     const wallQuad: QuadCorners = [
       [140, 190],
       [450, 328],
       [450, 628],
       [140, 715],
     ];
-    const flip3d = computeFlipStartTransform(targetDesktop, {
-      rect: quadToBoundingRect(wallQuad),
-      quadCorners: wallQuad,
-      center: quadCenter(wallQuad),
-      source: 'wall-slot',
-    });
-    expect(flip3d.usesMatrix3d).toBe(true);
-    expect(flip3d.start.startsWith('matrix3d(')).toBe(true);
-    expect(flip3d.settled).toBe(IDENTITY_MATRIX_3D);
-
-    // Verify all 4 target corners map right onto the exact wall perspective quad
-    const m = parseMatrix3d(flip3d.start)!;
-    const srcCorners: QuadCorners = [
-      [0, 0],
-      [targetDesktop.width, 0],
-      [targetDesktop.width, targetDesktop.height],
-      [0, targetDesktop.height],
-    ];
-    srcCorners.forEach(([sx, sy], idx) => {
-      const [px, py] = projectPointWithMatrix3d(m, sx, sy);
-      expect(Math.abs(px + targetDesktop.left - wallQuad[idx][0])).toBeLessThan(1e-4);
-      expect(Math.abs(py + targetDesktop.top - wallQuad[idx][1])).toBeLessThan(1e-4);
-    });
-
-    const targetMobile = computeTargetFrameRect(375, 812, 4 / 3, true);
-    const flipFlat = computeFlipStartTransform(targetMobile, {
-      rect: { left: 26, top: 210, width: 323, height: 260 },
-      center: [187.5, 340],
-      source: 'mobile-wall',
-    });
-    expect(flipFlat.usesMatrix3d).toBe(false);
-    expect(flipFlat.start).toContain('translate3d(');
-    expect(flipFlat.settled).toBe(IDENTITY_AFFINE);
-
+    expect(quadCenter(wallQuad)).toEqual([295, 465.25]);
     expect(
       computeCameraOriginPercent([360, 450], { left: 0, top: 0, width: 1440, height: 900 }),
     ).toBe('25.00% 50.00%');
