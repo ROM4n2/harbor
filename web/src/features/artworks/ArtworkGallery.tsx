@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { ArtworkFocusOrigin } from '@/features/artworks/focusOrigin';
 import type { ArtworkItem } from '@/shared/types/content';
 
 export const ALL_CATEGORY = '全部';
@@ -10,11 +9,9 @@ export function filterPublicArtworks(items: readonly ArtworkItem[]): ArtworkItem
 
 interface ArtworkGalleryProps {
   artworks: readonly ArtworkItem[];
-  onSelectArtwork: (artwork: ArtworkItem, origin?: ArtworkFocusOrigin) => void;
+  onSelectArtwork: (artwork: ArtworkItem, aspectRatio?: number) => void;
   selectedCategory?: string;
   onCategoryChange?: (category: string) => void;
-  hiddenArtworkId?: string | null;
-  registerCardRef?: (artworkId: string, el: HTMLElement | null) => void;
 }
 
 export function ArtworkGallery({
@@ -22,8 +19,6 @@ export function ArtworkGallery({
   onSelectArtwork,
   selectedCategory,
   onCategoryChange,
-  hiddenArtworkId = null,
-  registerCardRef,
 }: ArtworkGalleryProps) {
   const [internalCategory, setInternalCategory] = useState<string>(ALL_CATEGORY);
 
@@ -88,34 +83,18 @@ export function ArtworkGallery({
             key={artwork.id}
             type="button"
             onClick={(event) => {
-              const matEl =
-                event.currentTarget.querySelector<HTMLElement>('[data-archive-matboard="true"]') ??
-                event.currentTarget;
-              const rect = matEl.getBoundingClientRect();
-              const imgEl = matEl.querySelector('img');
+              const imgEl = event.currentTarget.querySelector('img');
               const naturalRatio =
                 imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0
                   ? imgEl.naturalWidth / imgEl.naturalHeight
                   : undefined;
-              onSelectArtwork(artwork, {
-                rect: {
-                  left: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                },
-                center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
-                aspectRatio: naturalRatio,
-                source: 'archive-card',
-              });
+              onSelectArtwork(artwork, naturalRatio);
             }}
             className="group flex flex-col rounded-none border border-pure-mat/15 bg-concrete-base text-left transition-colors duration-150 hover:border-pure-mat/65"
           >
             {/* Archival pure #FFFFFF matboard — 100% neutral zero color distortion */}
             <div
-              ref={(el) => registerCardRef?.(artwork.id, el)}
               data-archive-matboard="true"
-              style={{ opacity: hiddenArtworkId === artwork.id ? 0 : 1 }}
               className="bg-pure-mat p-4 sm:p-5"
             >
               <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-pure-mat [container-type:size]">
