@@ -65,7 +65,12 @@ func listAuditLogsHandler(deps Deps) gin.HandlerFunc {
 		for _, r := range rows {
 			detail := map[string]any{}
 			if len(r.DetailJson) > 0 {
-				_ = json.Unmarshal(r.DetailJson, &detail)
+				if err := json.Unmarshal(r.DetailJson, &detail); err != nil {
+					if deps.Logger != nil {
+						deps.Logger.Warn("invalid audit detail JSON", "error", err, "audit_id", r.ID)
+					}
+					detail = map[string]any{}
+				}
 			}
 			items = append(items, auditLogItem{
 				ID:            r.ID,

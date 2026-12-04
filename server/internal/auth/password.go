@@ -18,6 +18,12 @@ const (
 	argonSaltLen          = 16
 	argonKeyLen    uint32 = 32
 	minPasswordLen        = 8
+
+	maxArgonMemoryKiB uint32 = 256 * 1024
+	maxArgonTime      uint32 = 10
+	maxArgonThreads   uint8  = 8
+	maxArgonSaltLen          = 64
+	maxArgonHashLen          = 128
 )
 
 var (
@@ -80,16 +86,16 @@ func parseArgon2idPHC(encoded string) (uint32, uint32, uint8, []byte, []byte, er
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &iter, &threads); err != nil {
 		return 0, 0, 0, nil, nil, ErrInvalidPasswordHash
 	}
-	if mem < 8*1024 || iter == 0 || threads == 0 {
+	if mem < 8*1024 || mem > maxArgonMemoryKiB || iter == 0 || iter > maxArgonTime || threads == 0 || threads > maxArgonThreads {
 		return 0, 0, 0, nil, nil, ErrInvalidPasswordHash
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil || len(salt) == 0 {
+	if err != nil || len(salt) == 0 || len(salt) > maxArgonSaltLen {
 		return 0, 0, 0, nil, nil, ErrInvalidPasswordHash
 	}
 	hash, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil || len(hash) == 0 {
+	if err != nil || len(hash) == 0 || len(hash) > maxArgonHashLen {
 		return 0, 0, 0, nil, nil, ErrInvalidPasswordHash
 	}
 	return mem, iter, threads, salt, hash, nil
