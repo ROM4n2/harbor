@@ -11,9 +11,9 @@ afterEach(() => {
 });
 
 describe('ApexApp (Portal / and Career /cv)', () => {
-  it('renders static architectural portal at / with 3-point linked berths, low-key SPACE., zero fetch calls, and navigates to /cv', () => {
+  it('renders static architectural portal at / with 3-point linked berths, low-key SPACE., zero fetch calls, and transitions to /cv', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const { container } = render(<ApexApp initialEntries={['/']} />);
+    const { container } = render(<ApexApp initialEntries={['/']} transitionMs={0} />);
 
     expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -27,9 +27,10 @@ describe('ApexApp (Portal / and Career /cv)', () => {
     const spaceLinks = container.querySelectorAll('a[href*="space."]');
     expect(spaceLinks.length).toBeGreaterThanOrEqual(1);
 
-    // Zero AI mockup watermarks
+    // Zero AI mockup watermarks & architectural CV scanline beam present
     expect(screen.queryByText(/\bSOTM\b/i)).toBeNull();
     expect(screen.queryByText(/Awwwards/i)).toBeNull();
+    expect(container.querySelector('[data-cv-scanline="true"]')).not.toBeNull();
 
     // 3-point linkage: focusing or hovering berth dock activates unified berth state
     const stageRoot = container.querySelector('[data-portal-root="true"]');
@@ -46,15 +47,17 @@ describe('ApexApp (Portal / and Career /cv)', () => {
 
     fireEvent.click(cvDockLink);
 
-    expect(screen.getByText(profile.name)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(profile.name)).toBeTruthy();
+    });
     expect(screen.getByText(profile.headline)).toBeTruthy();
-    expect(screen.getByText(projects[0].title)).toBeTruthy();
+    expect(screen.getAllByText(projects[0].title).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders pure career command bridge at /cv with 3 console bays, 0-deg drawer, PDF print, zero fetch and zero space. links', () => {
+  it('renders pure career command bridge at /cv with 3 console bays, live topology pulses, gliding callout, 0-deg drawer, PDF print, zero fetch and zero space. links', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
-    const { container } = render(<ApexApp initialEntries={['/cv']} />);
+    const { container } = render(<ApexApp initialEntries={['/cv']} transitionMs={0} />);
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.getByText(profile.name)).toBeTruthy();
@@ -67,13 +70,15 @@ describe('ApexApp (Portal / and Career /cv)', () => {
     expect(screen.queryByText(/旅行青蛙/)).toBeNull();
     expect(screen.queryByText(/_private_media/)).toBeNull();
 
-    // 3 console bays mapped to real projects[0..2]
+    // 3 console bays mapped to real projects[0..2] with live topology pulse tracks & gliding callout
     const bay1 = container.querySelector('button[data-console-bay="p01"]') as HTMLButtonElement | null;
     const bay2 = container.querySelector('button[data-console-bay="p02"]') as HTMLButtonElement | null;
     const bay3 = container.querySelector('button[data-console-bay="p03"]') as HTMLButtonElement | null;
     expect(bay1).not.toBeNull();
     expect(bay2).not.toBeNull();
     expect(bay3).not.toBeNull();
+    expect(container.querySelectorAll('[data-topology-pulse="true"]').length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelector('[data-callout-glide="true"]')).not.toBeNull();
 
     // Hover/focus updates active console bay callout; click opens 0-deg drawer
     fireEvent.focus(bay2!);
