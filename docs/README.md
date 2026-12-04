@@ -35,6 +35,7 @@
 | [`2026-12-02-m2-deployment-runbook.md`](runbooks/2026-12-02-m2-deployment-runbook.md) | M2 全栈部署与验收 |
 | [`2026-12-03-m2-5-ops-runbook.md`](runbooks/2026-12-03-m2-5-ops-runbook.md) | M2.5 轻量生产化运维（备份/恢复演练/拨测/fail2ban） |
 | [`2026-12-04-harbor-redesign-deploy-runbook.md`](runbooks/2026-12-04-harbor-redesign-deploy-runbook.md) | 视觉重构与前端上线（最新部署记录） |
+| [`2026-12-04-p2-hardening-rollout-runbook.md`](runbooks/2026-12-04-p2-hardening-rollout-runbook.md) | P2 安全加固上线（非 root 容器、DB TLS、口令轮换） |
 
 <details>
 <summary>归档（runbooks/archive/）</summary>
@@ -50,4 +51,4 @@
 
 | 文档 | 主题 | 状态 |
 |---|---|---|
-| [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 活跃：1 个 P1 阻断项待修复 |
+| [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 已闭环：P1/P3 修复于 #6，P2 修复于 #7 |
