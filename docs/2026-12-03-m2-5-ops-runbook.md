@@ -103,3 +103,14 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 | 16:11 | nginx 限速 | `harbor_api` 20r/s burst 40（art `/api/v1/public/`、space `/api/`）；`harbor_login` 12r/m burst 5；`/api/v1/media/` 排除；`limit_req_status 429`。并发 300 → 266×200/34×429；media 120 → 全 401 无 429 | 恢复 /root/nginx-rl-bak-* + reload |
 
 > sing-box 1.14.5 入站不支持 PROXY 头，故用 nginx stream 8445 作为「接收 PROXY、转发原始负载」的剥离器，避免影响 anytls（含 SSH 通道）。
+
+## 9. 容器与边界加固（2026-12-04）
+
+| 时间 (UTC+8) | 变更 | 回执要点 | 回滚 |
+| :----------- | :--- | :------- | :--- |
+| 16:27 | Docker 日志轮转 + 最小权限 | 4 容器重建并 healthy：json-file max-size=10m ×3、security_opt=no-new-privileges、api CapDrop=ALL；apex 200；三域 200+CSP；anytls 经 443 正常 | 恢复 /root/docker-compose.p2.bak 后 docker compose up -d |
+| 16:27 | nginx 日志落宿主机 | /srv/harbor/logs/nginx/{access,error}.log 生成；error.log 出现 limiting requests；docker logs 不再含 nginx 访问日志 | compose 移除 ../../logs/nginx 挂载后重建 |
+| 16:28 | fail2ban 扩展 | 3 jail：sshd / recidive(1w/1d/3) / nginx-limit-req(1h/1m/20)；nginx-limit-req 过滤器对 error.log 匹配 37/37 | 删除 /etc/fail2ban/jail.d/harbor.local + reload |
+| 16:28 | logrotate | /etc/logrotate.d/harbor-nginx：daily×14 + nginx -s reopen（dry-run OK） | 删除该文件 |
+
+> 限速复测：300 并发 → 263×200 / 37×429。fail2ban nginx jail 对 127.0.0.1/8 与 104.233.151.146（本机 Clash 出口）按 ignoreip 不计数，仅对外部真实 IP 生效。
