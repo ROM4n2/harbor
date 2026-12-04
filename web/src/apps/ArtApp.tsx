@@ -107,10 +107,11 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const reducedMotion = usePrefersReducedMotion();
   const { lensDiveStyle } = useHarborTransition();
 
-  const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
+  const [activeWork, setActiveWork] = useState<ArtworkItem | null>(null);
+  const [isFocused, setIsFocused] = useState<boolean>(false);
+  const [focusSessionKey, setFocusSessionKey] = useState<number>(0);
   const [focusOrigin, setFocusOrigin] = useState<ArtworkFocusOrigin | null>(null);
-  const [focusPhase, setFocusPhase] = useState<FocusStagePhase>('idle');
-  const [focusedArtworkId, setFocusedArtworkId] = useState<string | null>(null);
+  const [hiddenArtworkId, setHiddenArtworkId] = useState<string | null>(null);
   const [cameraOrigin, setCameraOrigin] = useState<string>('50% 50%');
   const [cameraDollyActive, setCameraDollyActive] = useState<boolean>(false);
 
@@ -118,7 +119,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY);
 
   const stageSectionRef = useRef<HTMLElement | null>(null);
-  const baseStageRectsRef = useRef<{ stageRect: FocusRect; planeRect: FocusRect } | null>(null);
+  const latestStageMetricsRef = useRef<StageMetrics | null>(null);
   const wallButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const mobileFrameRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const archiveCardRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -188,11 +189,28 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   } | null => {
     const section = stageSectionRef.current;
     if (!section) return null;
+    const sr = section.getBoundingClientRect();
+    if (sr.width <= 0 || sr.height <= 0) return null;
+
+    // Derive unscaled plane rect from outer unscaled <section> + ViewportStage metrics so rapid
+    // clicks mid-exit NEVER read a skewed scaled plane rect.
+    const m = latestStageMetricsRef.current;
+    if (m && m.renderedW > 0 && m.renderedH > 0) {
+      return {
+        stageRect: { left: sr.left, top: sr.top, width: sr.width, height: sr.height },
+        planeRect: {
+          left: sr.left + m.offsetX,
+          top: sr.top + m.offsetY,
+          width: m.renderedW,
+          height: m.renderedH,
+        },
+      };
+    }
+
     const plane = section.querySelector<HTMLElement>('[data-stage-plane="true"]');
     if (!plane) return null;
-    const sr = section.getBoundingClientRect();
     const pr = plane.getBoundingClientRect();
-    if (sr.width <= 0 || pr.width <= 0) return null;
+    if (pr.width <= 0) return null;
     return {
       stageRect: { left: sr.left, top: sr.top, width: sr.width, height: sr.height },
       planeRect: { left: pr.left, top: pr.top, width: pr.width, height: pr.height },
@@ -240,9 +258,9 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
         };
       }
 
-      // Desktop: if artwork is hung on the concrete wall AND stage is visible in viewport, return exact perspective quad
+      // Desktop: if artwork is hung on the concrete wall AND stage is visible in viewport, return exact unscaled perspective quad
       const wallIdx = featuredArtworks.findIndex((item) => item.id === artworkId);
-      const baseRects = baseStageRectsRef.current ?? captureUnscaledDesktopStage();
+      const baseRects = captureUnscaledDesktopStage();
       if (
         wallIdx >= 0 &&
         baseRects &&
@@ -270,7 +288,6 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
 
   const openWallSlotFocus = (artwork: ArtworkItem, slotIdx: number) => {
     const baseRects = captureUnscaledDesktopStage();
-    baseStageRectsRef.current = baseRects;
     const origin = buildWallSlotOrigin(slotIdx, artwork.id, baseRects);
     if (origin && baseRects) {
       setCameraOrigin(computeCameraOriginPercent(origin.center, baseRects.stageRect));
@@ -279,40 +296,47 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
       setCameraDollyActive(false);
     }
     setFocusOrigin(origin);
-    setSelectedArtwork(artwork);
+    setActiveWork(artwork);
+    setIsFocused(true);
+    setFocusSessionKey((k) => k + 1);
   };
 
   const openFlatFocus = (artwork: ArtworkItem, origin?: ArtworkFocusOrigin) => {
-    baseStageRectsRef.current = isCompact ? null : captureUnscaledDesktopStage();
     setCameraDollyActive(false);
     setFocusOrigin(origin ?? null);
-    setSelectedArtwork(artwork);
+    setActiveWork(artwork);
+    setIsFocused(true);
+    setFocusSessionKey((k) => k + 1);
   };
+
+  const handleRequestClose = useCallback(() => {
+    // Lock activeWork & cameraOrigin through the full 320ms exit flight; ONLY flip isFocused=false
+    setIsFocused(false);
+  }, []);
+
+  const handleRevealOrigin = useCallback(() => {
+    // Frame N handover: restore wall artwork opacity: 1 immediately BEFORE Frame N+1 unmounts FLIP cover
+    setHiddenArtworkId(null);
+  }, []);
 
   const handleFocusPhaseChange = useCallback(
     (nextPhase: FocusStagePhase, activeId: string | null) => {
-      setFocusPhase(nextPhase);
-      setFocusedArtworkId(activeId);
-
-      if (nextPhase === 'exiting' && activeId && !isCompact && baseStageRectsRef.current) {
-        const wallIdx = featuredArtworks.findIndex((item) => item.id === activeId);
-        if (wallIdx >= 0) {
-          const exitOrigin = buildWallSlotOrigin(wallIdx, activeId, baseStageRectsRef.current);
-          if (exitOrigin) {
-            setCameraOrigin(
-              computeCameraOriginPercent(exitOrigin.center, baseStageRectsRef.current.stageRect),
-            );
-          }
-        }
-      }
-
-      if (nextPhase === 'idle') {
+      if (nextPhase === 'entering' || nextPhase === 'open') {
+        setHiddenArtworkId(activeId);
+      } else if (nextPhase === 'idle') {
+        setHiddenArtworkId(null);
         setCameraDollyActive(false);
-        baseStageRectsRef.current = null;
       }
     },
-    [buildWallSlotOrigin, featuredArtworks, isCompact],
+    [],
   );
+
+  const handleFocusCloseComplete = useCallback(() => {
+    setActiveWork(null);
+    setIsFocused(false);
+    setHiddenArtworkId(null);
+    setCameraDollyActive(false);
+  }, []);
 
   const scrollToStream = (category?: string) => {
     if (category) {
@@ -322,21 +346,21 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
     el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
-  const focusActive = focusPhase === 'entering' || focusPhase === 'open';
-  const focusTransitionMs = reducedMotion ? 120 : focusPhase === 'exiting' ? 320 : 380;
+  const focusTransitionMs = reducedMotion ? 120 : isFocused ? 380 : 320;
 
-  // Desktop camera dolly transform (pure GPU transform only; brightness/blur handled via backdrop opacity veil)
-  const desktopCameraZoomed = !isCompact && !reducedMotion && cameraDollyActive && focusActive;
+  // Permanent GPU compositor layer: ALWAYS translateZ(0) + willChange:'transform' (never transform:none, never blur)
+  const desktopCameraZoomed = !isCompact && !reducedMotion && cameraDollyActive && isFocused;
   const desktopCameraStyle: React.CSSProperties = {
     transformOrigin: cameraOrigin,
-    transform: desktopCameraZoomed ? 'scale(1.32)' : 'scale(1)',
+    transform: desktopCameraZoomed ? 'scale(1.32) translateZ(0)' : 'scale(1) translateZ(0)',
     transition: reducedMotion
       ? 'none'
-      : `transform ${focusPhase === 'exiting' ? 320 : 380}ms ${MUSEUM_EASE}`,
-    willChange: cameraDollyActive ? 'transform' : undefined,
+      : `transform ${isFocused ? 380 : 320}ms ${MUSEUM_EASE}`,
+    willChange: 'transform',
   };
 
   const renderWallOverlay = (metrics: StageMetrics) => {
+    latestStageMetricsRef.current = metrics;
     if (featuredArtworks.length === 0) return null;
 
     const activeCorners = activeWallSlot ? plate.wall_slots[activeWallSlot.key].corners : null;
@@ -357,7 +381,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
             denormalizeCorners(spec.corners, metrics.renderedW, metrics.renderedH),
           );
           if (!matrix) return null;
-          const isFocusedHidden = focusPhase !== 'idle' && focusedArtworkId === artwork.id;
+          const isFocusedHidden = hiddenArtworkId === artwork.id;
 
           return (
             <button
@@ -389,7 +413,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                 opacity: isFocusedHidden ? 0 : 1,
                 animationDelay: `${idx * 75}ms`,
               }}
-              className={`harbor-wall-mount group block overflow-hidden rounded-none ${slotDef.padClass} transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-pure-mat`}
+              className={`harbor-wall-mount group block overflow-hidden rounded-none ${slotDef.padClass} focus-visible:outline-2 focus-visible:outline-pure-mat`}
             >
               <div className="flex h-full w-full items-center justify-center overflow-hidden [container-type:size]">
                 <div
@@ -433,7 +457,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
               position: 'absolute',
               left: 0,
               top: 0,
-              opacity: focusActive ? 0 : 1,
+              opacity: isFocused ? 0 : 1,
               transform: `translate3d(${plaqueX}px, ${plaqueY}px, 0)`,
               transition: reducedMotion
                 ? 'none'
@@ -451,7 +475,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
   };
 
   const renderWallSvgOverlay = (metrics: StageMetrics) => {
-    if (!activeWallSlot || focusActive) return null;
+    if (!activeWallSlot || isFocused) return null;
     const corners = plate.wall_slots[activeWallSlot.key].corners;
     const framePoints = corners
       .map(([x, y]) => `${(x * metrics.plateWidth).toFixed(1)},${(y * metrics.plateHeight).toFixed(1)}`)
@@ -504,14 +528,14 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
           isFetching={isFetching}
           errorMessage={errorMessage}
           onRetry={() => void refetch()}
-          focusActive={focusActive}
+          focusActive={isFocused}
           focusTransitionMs={focusTransitionMs}
-          hiddenArtworkId={focusPhase !== 'idle' ? focusedArtworkId : null}
+          hiddenArtworkId={hiddenArtworkId}
           registerFrameRef={registerMobileFrameRef}
           onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
         />
       ) : (
-        /* Desktop (>= 768px): BERTH 02 Concrete Corridor Hall + Camera Dolly + Below-the-Fold Archive */
+        /* Desktop (>= 768px): BERTH 02 Concrete Corridor Hall + Permanent GPU Dolly + Opacity Dimmer */
         <>
           <section
             ref={stageSectionRef}
@@ -534,7 +558,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                   >
                     <div
                       style={{
-                        opacity: focusActive ? 0 : 1,
+                        opacity: isFocused ? 0 : 1,
                         transition: `opacity ${focusTransitionMs}ms ${MUSEUM_EASE}`,
                       }}
                       className="pointer-events-none absolute inset-x-0 top-0 z-30"
@@ -597,7 +621,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                       <nav
                         aria-label="展厅导览控制条"
                         style={{
-                          opacity: focusActive ? 0 : 1,
+                          opacity: isFocused ? 0 : 1,
                           transition: `opacity ${focusTransitionMs}ms ${MUSEUM_EASE}`,
                         }}
                         className="harbor-dock-enter pointer-events-auto absolute inset-x-0 bottom-6 z-30 flex justify-center px-4"
@@ -645,6 +669,23 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
             </div>
           </section>
 
+          {/* Permanent always-mounted GPU gallery dimmer (strictly opacity 0 <-> 0.72, zero filter:blur flicker) */}
+          <div
+            aria-hidden="true"
+            data-art-dimmer="true"
+            data-focus-fade="true"
+            style={{
+              opacity: isFocused ? 0.72 : 0,
+              pointerEvents: 'none',
+              transform: 'translateZ(0)',
+              willChange: 'opacity',
+              transition: reducedMotion
+                ? 'opacity 120ms linear'
+                : `opacity ${focusTransitionMs}ms ${MUSEUM_EASE}`,
+            }}
+            className="fixed inset-0 z-40 bg-lightbox-bg"
+          />
+
           {/* Below-the-Fold Full Neutral Archival Exhibition Stream */}
           {!isPending && !isError && publicArtworks.length > 0 && (
             <main
@@ -655,7 +696,7 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
                 artworks={publicArtworks}
                 selectedCategory={safeCategory}
                 onCategoryChange={setSelectedCategory}
-                hiddenArtworkId={focusPhase !== 'idle' ? focusedArtworkId : null}
+                hiddenArtworkId={hiddenArtworkId}
                 registerCardRef={registerArchiveCardRef}
                 onSelectArtwork={(item, origin) => openFlatFocus(item, origin)}
               />
@@ -665,14 +706,18 @@ function ArtGalleryShell({ transitionMs }: ArtGalleryShellProps) {
       )}
 
       <ArtworkLightbox
-        artwork={selectedArtwork}
+        artwork={activeWork}
+        isOpen={isFocused}
+        sessionKey={focusSessionKey}
         artworks={lightboxArtworks}
         origin={focusOrigin}
         getOriginForArtwork={getOriginForArtwork}
-        onSelectArtwork={(nextItem) => setSelectedArtwork(nextItem)}
+        onSelectArtwork={(nextItem) => setActiveWork(nextItem)}
         onPhaseChange={handleFocusPhaseChange}
-        onClose={() => setSelectedArtwork(null)}
-        desktopBackdropBlur={!isCompact}
+        onRequestClose={handleRequestClose}
+        onRevealOrigin={handleRevealOrigin}
+        onClose={handleFocusCloseComplete}
+        externalDimmer={!isCompact}
         transitionMs={transitionMs}
       />
     </div>

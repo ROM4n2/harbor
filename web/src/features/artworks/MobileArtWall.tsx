@@ -163,7 +163,7 @@ export function MobileArtWall({
                     aria-label={`聚焦赏析 ${artwork.title}（${artwork.year} · ${artwork.category}）`}
                     onClick={(event) => handleCardClick(artwork, event.currentTarget)}
                     style={{ opacity: isHidden ? 0 : 1 }}
-                    className="group block w-[86vw] max-w-[360px] rounded-none border border-black/30 bg-pure-mat p-5 text-left transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-pure-mat"
+                    className="group block w-[86vw] max-w-[360px] rounded-none border border-black/30 bg-pure-mat p-5 text-left focus-visible:outline-2 focus-visible:outline-pure-mat"
                   >
                     <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-pure-mat [container-type:size]">
                       <div
