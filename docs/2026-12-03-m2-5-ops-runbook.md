@@ -63,3 +63,19 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 - 遵循 [M1 部署复盘](2026-12-02-m1-deployment-audit.md)：
   1. 本机代理客户端必须为 VPS1 公网 IP（以及管理端口）配置 `IP-CIDR,<VPS1_IP>/32,DIRECT` 规则，避免 SSH 流量经 443 自建代理回环；
   2. VPS1 上凡重建或重启 `harbor-web`（触碰 443 `stream` 入口）的命令，一律通过 `setsid bash ... >/root/harbor-up.log 2>&1 < /dev/null &` 脱离当前 SSH 会话执行。
+
+---
+
+## 6. 变更记录（2026-12-04 启用轻量护栏，按 `AGENTS.md` 追加）
+
+| 时间 (UTC+8) | 变更内容 | 执行命令 | 回执摘要 | 回滚方式 |
+| :----------- | :------- | :------- | :------- | :------- |
+| 2026-12-04 12:40 | 启用夜间备份定时器并手动跑通一次真实备份 | `install -m644 deploy/systemd/harbor-backup.* /etc/systemd/system/`；`systemctl enable --now harbor-backup.timer`；`systemctl start harbor-backup.service` | `[PASS] Backup completed at /var/backups/harbor/20261204T044045Z`；`[PASS] Backup fresh (age=0.00h <= 26.00h, SHA256SUMS verified)`；pgdump 5 表（artworks=1, media_assets=1），media.tar.gz 含 private/public 真实上传；下一次 `2026-12-05T03:16:55Z` | `systemctl disable --now harbor-backup.timer` |
+| 2026-12-04 12:41 | 启用月度隔离恢复演练定时器并跑通首次隔离演练 | `systemctl enable --now harbor-restore-drill.timer`；`systemctl start harbor-restore-drill.service` | `[PASS] Restore drill completed into DB=harbor_drill`；恢复行数 `users=2 artworks=1 media_assets=1`；下一次 `2027-01-01T04:30:00Z` | `systemctl disable --now harbor-restore-drill.timer` |
+| 2026-12-04 12:43 | 安装并启用 fail2ban（仅 sshd jail） | `apt-get install -y fail2ban`；写 `/etc/fail2ban/jail.local`（`bantime=1h`、`findtime=10m`、`maxretry=5`、`ignoreip` 含 `<VPS1_IP>`）；`systemctl enable --now fail2ban` | `active=enabled`；`Jail list: sshd`（读 `/var/log/auth.log`，当前 0 封禁） | `systemctl disable --now fail2ban`；`rm /etc/fail2ban/jail.local` |
+| 2026-12-04 12:44 | 外部拨测（UptimeRobot / Better Stack） | 外部 SaaS 面板配置（端点见 §3） | **UNKNOWN**：服务器侧未观察到任何监控 UA（UptimeRobot/BetterStack/Pingdom 命中 0），需主人在外部面板确认/新建；四端点在 §3/§4 均实测 200 | 删除外部监控项 |
+| — | `unattended-upgrades` | （未在本次显式清单，保持原状） | 当前 `masked` / `APT::Periodic::Unattended-Upgrade "0"`；建议主人择机按 §4 启用 security-only（`Automatic-Reboot false`） | 维持现状 |
+
+> 备注：`fail2ban` 的 `ignoreip` 显式包含 `<VPS1_IP>`（VPS1 自身公网 IP）——因管理 SSH 经本机 Clash 以该公网 IP 回环承载（见 [M1 复盘](2026-12-02-m1-deployment-audit.md) §7），不排除会误封管理通道。
+>
+> 备份为**本地**快照（`/var/backups/harbor`，保留 14 天）；未配置 `HARBOR_RCLONE_REMOTE`，故 `offsite_synced=false`，异地容灾仍待主人接入 rclone 远端。
