@@ -576,7 +576,8 @@ function SpaceWorkspace() {
       ) : (
         /* Desktop 90-deg Overhead Concrete Curatorial Desk */
         <div className="overflow-hidden">
-          <div className="harbor-lens-enter" style={lensDiveStyle}>
+          <div data-lens-stage="true" style={lensDiveStyle}>
+            <div className="harbor-lens-enter">
             <ViewportStage
               plateSrc={`/${plate.file}`}
               plateWidth={plate.width}
@@ -618,6 +619,7 @@ function SpaceWorkspace() {
                 </div>
               )}
             </ViewportStage>
+            </div>
           </div>
         </div>
       )}

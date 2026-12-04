@@ -193,19 +193,21 @@ export function PortfolioPage() {
           );
         })}
 
-        {/* 0-degree flat floating callout plaque gliding smoothly with active console bay (desktop) */}
+        {/* 0-degree flat floating callout plaque gliding smoothly on GPU transform (desktop) */}
         {!isCompact && (
           <button
             type="button"
             onClick={() => setSelectedProject(activeBayDef.project)}
             style={{
               position: 'absolute',
-              left: `${anchorPxX}px`,
-              top: `${plaquePxY}px`,
-              transform: 'translate(-12%, -100%)',
-              transition: 'left 380ms var(--ease-cinema)',
+              left: 0,
+              top: 0,
+              transform: `translate3d(${anchorPxX.toFixed(1)}px, ${plaquePxY.toFixed(1)}px, 0) translate(-12%, -100%)`,
+              transition: metrics.reducedMotion
+                ? 'none'
+                : 'transform 380ms var(--ease-cinema), border-color 150ms var(--ease-kiln), background-color 150ms var(--ease-kiln), color 150ms var(--ease-kiln)',
             }}
-            className="z-20 inline-flex items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-3.5 py-1.5 font-sans text-xs font-semibold tracking-[0.01em] text-ink-black transition-colors duration-150 hover:bg-cobalt-run hover:text-pure-mat focus-visible:outline-2 focus-visible:outline-cobalt-run"
+            className="z-20 inline-flex items-center gap-2 rounded-none border border-pure-mat bg-pure-mat px-3.5 py-1.5 font-sans text-xs font-semibold tracking-[0.01em] text-ink-black hover:bg-cobalt-run hover:text-pure-mat focus-visible:outline-2 focus-visible:outline-cobalt-run"
           >
             <span key={activeBayDef.key} className="harbor-fade-enter inline-flex items-center gap-2">
               <span className="font-mono font-bold">{activeBayDef.code}</span>
@@ -262,9 +264,11 @@ export function PortfolioPage() {
         className="print-hidden relative overflow-hidden bg-ink-black text-pure-mat"
       >
         <div
+          data-lens-stage="true"
           style={lensDiveStyle}
-          className={cn('harbor-lens-enter', isCompact ? 'bg-ink-black' : 'relative h-dvh min-h-[600px]')}
+          className={cn(isCompact ? 'bg-ink-black' : 'relative h-dvh min-h-[600px]')}
         >
+          <div className="harbor-lens-enter h-full w-full">
           {isCompact && (
             <HarborTopBar
               coordinate="31°N / BERTH 01 · TOWER DECK"
@@ -371,6 +375,7 @@ export function PortfolioPage() {
               </div>
             </div>
           )}
+          </div>
         </div>
       </section>
 

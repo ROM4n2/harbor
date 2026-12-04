@@ -132,11 +132,15 @@ describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
     expect(container.querySelector('[data-owner-audit-ledger="true"]')).toBeNull();
     expect(screen.queryByRole('button', { name: /LOG|审计/i })).toBeNull();
 
-    // UploadDropzone archival crop-mark drag lock feedback
+    // UploadDropzone archival crop-mark drag lock feedback (preserves state across child dragLeave)
     const dropzone = container.querySelector('[data-upload-dropzone="true"]') as HTMLDivElement | null;
     expect(dropzone).not.toBeNull();
     expect(dropzone?.getAttribute('data-dragging')).toBe('false');
     fireEvent.dragOver(dropzone!);
+    expect(dropzone?.getAttribute('data-dragging')).toBe('true');
+    const innerChild = dropzone!.querySelector('label');
+    expect(innerChild).not.toBeNull();
+    fireEvent(dropzone!, new MouseEvent('dragleave', { bubbles: true, relatedTarget: innerChild }));
     expect(dropzone?.getAttribute('data-dragging')).toBe('true');
     fireEvent.dragLeave(dropzone!);
     expect(dropzone?.getAttribute('data-dragging')).toBe('false');

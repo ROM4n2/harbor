@@ -213,12 +213,14 @@ export function PortalPage() {
               cvDimmed && 'opacity-58',
             )}
           >
-            {/* Subtle living architectural telemetry scanline beam */}
+            {/* Subtle living architectural telemetry scanline beam sweeping full 420px screen height */}
             <div
               data-cv-scanline="true"
               aria-hidden="true"
-              className="harbor-scanline-beam pointer-events-none absolute inset-x-0 top-0 h-7 border-b border-pure-mat/45 bg-pure-mat/10"
-            />
+              className="harbor-scanline-beam pointer-events-none absolute inset-0 flex items-start"
+            >
+              <div className="h-7 w-full border-b border-pure-mat/45 bg-pure-mat/10" />
+            </div>
             {/* Inner architectural blueprint hairlines matching reference */}
             <svg
               aria-hidden="true"
@@ -484,7 +486,8 @@ export function PortalPage() {
       data-active-berth={activeBerth ?? ''}
       className="relative h-dvh w-full overflow-hidden rounded-none bg-glassy-sapphire text-pure-mat"
     >
-      <div style={lensDiveStyle} className="harbor-lens-enter h-full w-full">
+      <div data-lens-stage="true" style={lensDiveStyle} className="h-full w-full">
+        <div className="harbor-lens-enter h-full w-full">
       <ViewportStage
         plateSrc={`/${plate.file}`}
         plateWidth={plate.width}
@@ -635,6 +638,7 @@ export function PortalPage() {
           </div>
         </nav>
       </ViewportStage>
+        </div>
       </div>
     </main>
   );
