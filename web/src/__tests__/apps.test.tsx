@@ -397,7 +397,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       });
 
       const camera = desktopRender.container.querySelector('[data-art-camera="true"]') as HTMLDivElement;
-      expect(camera.style.transform).toBe('scale(1.32)');
+      expect(camera.style.transform).toBe('scale(1.32) translateZ(0)');
       const dialog = screen.getByRole('dialog');
       expect(dialog.getAttribute('data-focus-phase')).toBe('open');
       // 0-deg focused lightbox frame & image must be 100% filter-free lossless
@@ -408,22 +408,22 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
       ).toBe('1');
 
-      // Exit via Esc: caption hides immediately, camera returns to scale(1), unmounts after 320ms
+      // Exit via Esc: caption hides immediately, camera returns to scale(1) translateZ(0), unmounts after 320ms + 1 handover rAF
       fireEvent.keyDown(window, { key: 'Escape' });
-      expect(camera.style.transform).toBe('scale(1)');
+      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
       expect(dialog.getAttribute('data-focus-phase')).toBe('exiting');
       expect(
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
       ).toBe('0');
 
       await act(async () => {
-        vi.advanceTimersByTime(340);
+        vi.advanceTimersByTime(380);
       });
       expect(screen.queryByRole('dialog')).toBeNull();
       desktopRender.unmount();
       vi.useRealTimers();
 
-      // Reduced motion: zero camera scale, pure 120ms opacity fade
+      // Reduced motion: zero camera scale (stays scale(1) translateZ(0)), pure 120ms opacity fade
       vi.stubGlobal(
         'matchMedia',
         vi.fn((query: string) => ({
@@ -447,7 +447,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       const reducedCamera = reducedRender.container.querySelector(
         '[data-art-camera="true"]',
       ) as HTMLDivElement;
-      expect(reducedCamera.style.transform).toBe('scale(1)');
+      expect(reducedCamera.style.transform).toBe('scale(1) translateZ(0)');
       await act(async () => {
         vi.advanceTimersByTime(140);
       });
@@ -455,9 +455,110 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
       fireEvent.keyDown(window, { key: 'Escape' });
       await act(async () => {
-        vi.advanceTimersByTime(140);
+        vi.advanceTimersByTime(180);
       });
       expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps permanent GPU compositor layer, opacity-only dimmer, locked transform-origin during exit, and 0-frame wall handover across rapid Slot 1/2/3 cycles', async () => {
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                items: [
+                  { id: 'w1', title: '作品一', description: 'D1', category: '视觉', year: 2026, visibility: 'public', tags: [], cover_url: '/media/public/w1.webp' },
+                  { id: 'w2', title: '作品二', description: 'D2', category: '装置', year: 2026, visibility: 'public', tags: [], cover_url: '/media/public/w2.webp' },
+                  { id: 'w3', title: '作品三', description: 'D3', category: '实验', year: 2026, visibility: 'public', tags: [], cover_url: '/media/public/w3.webp' },
+                ],
+                total: 3,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          ),
+        ),
+      );
+
+      const { container } = render(<ArtApp />);
+      await waitFor(() => {
+        expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(3);
+      });
+
+      const section = container.querySelector('section') as HTMLElement;
+      vi.spyOn(section, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1440,
+        height: 900,
+        right: 1440,
+        bottom: 900,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      });
+
+      const camera = container.querySelector('[data-art-camera="true"]') as HTMLDivElement;
+      const dimmer = container.querySelector('[data-art-dimmer="true"]') as HTMLDivElement;
+      const slot1 = container.querySelector('button[data-wall-slot="slot_01"]') as HTMLButtonElement;
+      const slot2 = container.querySelector('button[data-wall-slot="slot_02"]') as HTMLButtonElement;
+      const slot3 = container.querySelector('button[data-wall-slot="slot_03"]') as HTMLButtonElement;
+
+      // Idle: permanent GPU layer + always-mounted zero-blur opacity dimmer
+      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.willChange).toBe('transform');
+      expect(dimmer).not.toBeNull();
+      expect(dimmer.style.opacity).toBe('0');
+      expect(dimmer.className).not.toContain('backdrop-blur');
+      // Wall slots must switch opacity atomically (no transition-opacity fade lag)
+      expect(slot1.className).not.toContain('transition-opacity');
+
+      vi.useFakeTimers();
+
+      // Open Slot 1 -> Slot 2/3 stay mounted & visible; only Slot 1 hides after cover
+      fireEvent.click(slot1);
+      await act(async () => {
+        vi.advanceTimersByTime(420);
+      });
+      expect(camera.style.transform).toBe('scale(1.32) translateZ(0)');
+      expect(dimmer.style.opacity).toBe('0.72');
+      expect(slot1.style.opacity).toBe('0');
+      expect(slot2.style.opacity).toBe('1');
+      expect(slot3.style.opacity).toBe('1');
+
+      const lockedOrigin = camera.style.transformOrigin;
+      // Step to Slot 2 while open, then press Escape -> transform-origin MUST stay locked on exit
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(slot1.style.opacity).toBe('1');
+      expect(slot2.style.opacity).toBe('0');
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(camera.style.transformOrigin).toBe(lockedOrigin);
+      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(dimmer.style.opacity).toBe('0');
+      expect(screen.getByRole('dialog')).toBeTruthy();
+
+      // Advance exactly 320ms: wall slot restores opacity: 1 BEFORE next-frame FLIP unmount
+      await act(async () => {
+        vi.advanceTimersByTime(320);
+      });
+      expect(slot2.style.opacity).toBe('1');
+
+      // Advance one animation frame: FLIP overlay cleanly unmounts, GPU layer stays permanently warm
+      await act(async () => {
+        vi.advanceTimersByTime(40);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.willChange).toBe('transform');
+      expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(3);
+      expect(slot1.style.opacity).toBe('1');
+      expect(slot2.style.opacity).toBe('1');
+      expect(slot3.style.opacity).toBe('1');
     } finally {
       vi.useRealTimers();
     }

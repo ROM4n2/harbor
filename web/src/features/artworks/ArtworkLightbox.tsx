@@ -17,14 +17,22 @@ export type FocusStagePhase = 'idle' | 'entering' | 'open' | 'exiting';
 
 export interface ArtworkLightboxProps {
   artwork: ArtworkItem | null;
+  /** Explicit open boolean decoupled from `artwork` so parent keeps `activeWork` locked through exit. */
+  isOpen?: boolean;
+  /** Monotonic counter incremented on each fresh open so rapid reopen mid-exit starts cleanly. */
+  sessionKey?: number;
   artworks?: readonly ArtworkItem[];
   origin?: ArtworkFocusOrigin | null;
   getOriginForArtwork?: (artworkId: string) => ArtworkFocusOrigin | null;
   onSelectArtwork?: (artwork: ArtworkItem) => void;
   onPhaseChange?: (phase: FocusStagePhase, activeArtworkId: string | null) => void;
+  /** Fired immediately when user requests close (parent flips `isFocused = false`, keeps `activeWork`). */
+  onRequestClose?: () => void;
+  /** Fired on Frame N when exit FLIP lands so wall artwork restores `opacity: 1` before Frame N+1 unmount. */
+  onRevealOrigin?: () => void;
   onClose: () => void;
-  /** Enables desktop neutral frosted backdrop over zoomed concrete gallery hall. */
-  desktopBackdropBlur?: boolean;
+  /** When true, parent renders a permanent GPU opacity dimmer so lightbox backdrop is transparent click-only. */
+  externalDimmer?: boolean;
   /** Optional animation duration override (e.g. 0 for synchronous unit tests). */
   transitionMs?: number;
 }
@@ -70,15 +78,20 @@ interface TouchGestureState {
 
 export function ArtworkLightbox({
   artwork,
+  isOpen,
+  sessionKey = 0,
   artworks,
   origin = null,
   getOriginForArtwork,
   onSelectArtwork,
   onPhaseChange,
+  onRequestClose,
+  onRevealOrigin,
   onClose,
-  desktopBackdropBlur = false,
+  externalDimmer = false,
   transitionMs,
 }: ArtworkLightboxProps) {
+  const effectiveOpen = isOpen !== undefined ? isOpen && Boolean(artwork) : Boolean(artwork);
   const reducedMotion = usePrefersReducedMotion();
 
   const enterMs =
@@ -110,11 +123,15 @@ export function ArtworkLightbox({
   const timerRef = useRef<number | null>(null);
   const raf1Ref = useRef<number | null>(null);
   const raf2Ref = useRef<number | null>(null);
+  const handoverRafRef = useRef<number | null>(null);
   const lastTapTimeRef = useRef<number>(0);
   const activeSessionRef = useRef<boolean>(false);
+  const lastSessionKeyRef = useRef<number>(sessionKey);
   const renderedIdRef = useRef<string | null>(artwork?.id ?? null);
   const phaseRef = useRef<FocusStagePhase>(phase);
   const onPhaseChangeRef = useRef(onPhaseChange);
+  const onRequestCloseRef = useRef(onRequestClose);
+  const onRevealOriginRef = useRef(onRevealOrigin);
   const onCloseRef = useRef(onClose);
   const getOriginRef = useRef(getOriginForArtwork);
   const originRef = useRef(origin);
@@ -131,6 +148,8 @@ export function ArtworkLightbox({
 
   phaseRef.current = phase;
   onPhaseChangeRef.current = onPhaseChange;
+  onRequestCloseRef.current = onRequestClose;
+  onRevealOriginRef.current = onRevealOrigin;
   onCloseRef.current = onClose;
   getOriginRef.current = getOriginForArtwork;
   originRef.current = origin;
@@ -147,6 +166,10 @@ export function ArtworkLightbox({
     if (raf2Ref.current !== null) {
       window.cancelAnimationFrame(raf2Ref.current);
       raf2Ref.current = null;
+    }
+    if (handoverRafRef.current !== null) {
+      window.cancelAnimationFrame(handoverRafRef.current);
+      handoverRafRef.current = null;
     }
   }, []);
 
@@ -169,17 +192,26 @@ export function ArtworkLightbox({
     return () => window.removeEventListener('resize', handleResize);
   }, [getOriginForArtwork, origin?.aspectRatio, renderedArtwork]);
 
-  // Body scroll lock while focus layer is mounted
+  // Body scroll lock with exact scrollbar-width compensation (zero horizontal layout shift on open/close)
   useEffect(() => {
     if (!renderedArtwork) return;
     const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth =
+      typeof window !== 'undefined'
+        ? Math.max(0, window.innerWidth - document.documentElement.clientWidth)
+        : 0;
     document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
     };
   }, [renderedArtwork]);
 
-  // Synchronize incoming `artwork` prop into FLIP enter, step swap, or external unmount reset
+  // Synchronize incoming `artwork` + `isOpen` + `sessionKey` into FLIP enter, step swap, or reset
   useLayoutEffect(() => {
     if (!artwork) {
       if (phaseRef.current !== 'exiting') {
@@ -190,13 +222,23 @@ export function ArtworkLightbox({
         setPhase('idle');
         setBackdropOpacity(0);
         setCaptionVisible(false);
+        onRevealOriginRef.current?.();
         onPhaseChangeRef.current?.('idle', null);
       }
       return;
     }
 
-    // Already open on same artwork -> ignore unrelated parent re-renders (preserves user zoom/pan)
+    if (!effectiveOpen) {
+      // Parent set isFocused=false while activeWork stays locked during exit flight -> do not re-enter
+      return;
+    }
+
+    const isFreshReopen = sessionKey !== lastSessionKeyRef.current;
+    lastSessionKeyRef.current = sessionKey;
+
+    // Already open on same artwork (and not a fresh reopen) -> ignore unrelated parent re-renders
     if (
+      !isFreshReopen &&
       activeSessionRef.current &&
       phaseRef.current !== 'exiting' &&
       renderedIdRef.current === artwork.id
@@ -205,7 +247,7 @@ export function ArtworkLightbox({
     }
 
     // Already open -> stepping to another artwork (no new entrance flight)
-    if (activeSessionRef.current && phaseRef.current !== 'exiting') {
+    if (!isFreshReopen && activeSessionRef.current && phaseRef.current !== 'exiting') {
       renderedIdRef.current = artwork.id;
       setRenderedArtwork(artwork);
       setZoom(1);
@@ -225,7 +267,7 @@ export function ArtworkLightbox({
       return;
     }
 
-    // Fresh focus session entry
+    // Fresh focus session entry (including rapid reopen mid-exit)
     clearScheduled();
     activeSessionRef.current = true;
     renderedIdRef.current = artwork.id;
@@ -286,8 +328,10 @@ export function ArtworkLightbox({
     setBackdropOpacity(0);
     setCaptionVisible(false);
 
+    // Frame 1: FLIP cover is painted over wall artwork -> hide wall artwork atomically
     raf1Ref.current = window.requestAnimationFrame(() => {
       onPhaseChangeRef.current?.('entering', artwork.id);
+      // Frame 2: start GPU transform flight
       raf2Ref.current = window.requestAnimationFrame(() => {
         setFlightTransition(`transform ${enterMs}ms ${MUSEUM_EASE}`);
         setFlightTransform(flip.settled);
@@ -302,7 +346,7 @@ export function ArtworkLightbox({
       setCaptionVisible(true);
       onPhaseChangeRef.current?.('open', artwork.id);
     }, enterMs);
-  }, [artwork, clearScheduled, enterMs, reducedMotion]);
+  }, [artwork, clearScheduled, effectiveOpen, enterMs, reducedMotion, sessionKey]);
 
   // Clear pending timers on unmount
   useEffect(() => () => clearScheduled(), [clearScheduled]);
@@ -331,26 +375,36 @@ export function ArtworkLightbox({
       setPhase('idle');
       setRenderedArtwork(null);
       setBackdropOpacity(0);
+      onRequestCloseRef.current?.();
+      onRevealOriginRef.current?.();
       onPhaseChangeRef.current?.('idle', null);
       onCloseRef.current();
       return;
     }
 
     setPhase('exiting');
+    onRequestCloseRef.current?.();
     onPhaseChangeRef.current?.('exiting', renderedArtwork.id);
 
-    if (reducedMotion) {
-      setFlightTransition(`opacity ${REDUCED_FADE_MS}ms linear`);
-      setFrameOpacity(0);
-      setBackdropOpacity(0);
-      timerRef.current = window.setTimeout(() => {
+    const finalizeWithZeroFrameHandover = () => {
+      // Frame N: restore wall artwork opacity: 1 while FLIP cover still sits precisely over it
+      onRevealOriginRef.current?.();
+      // Frame N+1: remove FLIP cover & clear activeWork on the next animation frame
+      handoverRafRef.current = window.requestAnimationFrame(() => {
         activeSessionRef.current = false;
         renderedIdRef.current = null;
         setPhase('idle');
         setRenderedArtwork(null);
         onPhaseChangeRef.current?.('idle', null);
         onCloseRef.current();
-      }, REDUCED_FADE_MS);
+      });
+    };
+
+    if (reducedMotion) {
+      setFlightTransition(`opacity ${REDUCED_FADE_MS}ms linear`);
+      setFrameOpacity(0);
+      setBackdropOpacity(0);
+      timerRef.current = window.setTimeout(finalizeWithZeroFrameHandover, REDUCED_FADE_MS);
       return;
     }
 
@@ -381,14 +435,7 @@ export function ArtworkLightbox({
       setBackdropOpacity(0);
     }
 
-    timerRef.current = window.setTimeout(() => {
-      activeSessionRef.current = false;
-      renderedIdRef.current = null;
-      setPhase('idle');
-      setRenderedArtwork(null);
-      onPhaseChangeRef.current?.('idle', null);
-      onCloseRef.current();
-    }, exitMs);
+    timerRef.current = window.setTimeout(finalizeWithZeroFrameHandover, exitMs);
   }, [clearScheduled, exitMs, reducedMotion, renderedArtwork, targetRect]);
 
   const currentIndex =
@@ -591,24 +638,20 @@ export function ArtworkLightbox({
       data-focus-phase={phase}
       className="neutral-surface fixed inset-0 z-50 select-none text-pure-mat"
     >
-      {/* Pure neutral backdrop veil (desktop 4px frosted dark scrim over 1.32x zoomed gallery; mobile #121212) */}
+      {/* Pure opacity backdrop (zero backdrop-blur GPU teardown; desktop dimmer lives permanently in ArtApp) */}
       <div
         aria-hidden="true"
         data-focus-backdrop="true"
         data-focus-fade="true"
         onClick={requestClose}
         style={{
-          opacity: backdropOpacity,
+          opacity: externalDimmer ? 1 : backdropOpacity,
           transition:
-            dragOffset.y > 0
+            externalDimmer || dragOffset.y > 0
               ? 'none'
               : `opacity ${backdropDuration}ms ${reducedMotion ? 'linear' : MUSEUM_EASE}`,
         }}
-        className={
-          desktopBackdropBlur
-            ? 'fixed inset-0 bg-lightbox-bg/78 backdrop-blur-[4px]'
-            : 'fixed inset-0 bg-lightbox-bg'
-        }
+        className={externalDimmer ? 'fixed inset-0 bg-transparent' : 'fixed inset-0 bg-lightbox-bg'}
       />
 
       {/* Minimalist top gallery controls (hidden immediately on exit, zero blue, 0px corners) */}

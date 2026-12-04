@@ -116,7 +116,7 @@ export function ArtworkGallery({
               ref={(el) => registerCardRef?.(artwork.id, el)}
               data-archive-matboard="true"
               style={{ opacity: hiddenArtworkId === artwork.id ? 0 : 1 }}
-              className="bg-pure-mat p-4 transition-opacity duration-150 sm:p-5"
+              className="bg-pure-mat p-4 sm:p-5"
             >
               <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-pure-mat [container-type:size]">
                 <div
