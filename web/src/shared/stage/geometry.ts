@@ -62,7 +62,6 @@ export interface ArtPlateSpec {
     slot_01_foreground_left: WallSlotSpec;
     slot_02_midground_plinth: WallSlotSpec;
     slot_03_deep_center: WallSlotSpec;
-    slot_04_far_back: WallSlotSpec;
   };
 }
 

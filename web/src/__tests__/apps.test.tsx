@@ -7,6 +7,7 @@ import { projects } from '@/data/projects';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -181,6 +182,287 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(screen.queryByText(/潮汐与灯塔品牌视觉系统/)).toBeNull();
   });
 
+  it('renders mobile (< 768px) straight-on concrete wall without 16:9 corridor plate or matrix3d, with 48px header, bottom category bar, and FLIP focus zoom', async () => {
+    const prevWidth = window.innerWidth;
+    const prevHeight = window.innerHeight;
+    try {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: query === '(max-width: 767px)',
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      );
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 812 });
+
+      // 1) Empty gallery on mobile: renders full-height raw concrete wall, ZERO 16:9 corridor plate, ZERO blue cast
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(JSON.stringify({ items: [], total: 0 }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      );
+      const emptyRender = render(<ArtApp transitionMs={0} />);
+      await waitFor(() => {
+        expect(screen.getByText(/暂无公开作品/)).toBeTruthy();
+      });
+
+      const emptyWall = emptyRender.container.querySelector('[data-mobile-art-wall="true"]');
+      expect(emptyWall).not.toBeNull();
+      expect(emptyRender.container.querySelector('[data-stage-plane="true"]')).toBeNull();
+      expect(emptyRender.container.querySelector('button[data-wall-slot]')).toBeNull();
+      expect(emptyRender.container.querySelector('[data-mobile-art-header="true"]')?.textContent).toContain(
+        'BERTH 02 / ART.',
+      );
+      expect(emptyRender.container.querySelectorAll('a[href*="space."]').length).toBe(0);
+      expect(emptyRender.container.innerHTML).not.toMatch(
+        /cobalt-run|glassy-sapphire|drip-ghost|thin-flow|kiln-slate/,
+      );
+      emptyRender.unmount();
+
+      // 2) Populated mobile wall: straight-on 0-deg matboards, bottom category bar with count, click -> FLIP focus + double-click zoom + Esc exit
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 'mob-1',
+                  title: '回声场 No.04',
+                  description: '移动端清水混凝土直立展墙验证',
+                  category: '视觉设计',
+                  year: 2026,
+                  visibility: 'public',
+                  tags: ['展墙'],
+                  cover_url: '/media/public/mob-1.webp',
+                  thumb_url: '/media/public/mob-1_thumb.webp',
+                },
+                {
+                  id: 'mob-2',
+                  title: '结构脉冲 02',
+                  description: '装置空间研究',
+                  category: '装置',
+                  year: 2025,
+                  visibility: 'public',
+                  tags: ['装置'],
+                  cover_url: '/media/public/mob-2.webp',
+                  thumb_url: '/media/public/mob-2_thumb.webp',
+                },
+              ],
+              total: 2,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+        ),
+      );
+
+      const populatedRender = render(<ArtApp transitionMs={0} />);
+      await waitFor(() => {
+        expect(screen.getByText(/回声场 No\.04/)).toBeTruthy();
+      });
+
+      const mobileWall = populatedRender.container.querySelector(
+        '[data-mobile-art-wall="true"]',
+      ) as HTMLDivElement;
+      expect(mobileWall).not.toBeNull();
+      expect(mobileWall.style.scrollSnapType).toBe('y proximity');
+      expect(populatedRender.container.querySelector('[data-stage-plane="true"]')).toBeNull();
+
+      const categoryBar = populatedRender.container.querySelector(
+        '[data-mobile-category-bar="true"]',
+      ) as HTMLElement;
+      expect(categoryBar.textContent).toContain('全部 [2]');
+      expect(categoryBar.textContent).toContain('视觉设计');
+      expect(categoryBar.textContent).toContain('装置');
+
+      // Click matboard -> enters focused museum view; double-click zooms; ArrowRight steps; Esc closes
+      const matButton = populatedRender.container.querySelector(
+        'button[data-mobile-matboard="mob-1"]',
+      ) as HTMLButtonElement;
+      expect(matButton).not.toBeNull();
+      expect(matButton.querySelector('img')?.className).toContain('object-contain');
+      expect(matButton.querySelector('img')?.className).not.toContain('object-cover');
+      fireEvent.click(matButton);
+
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.getAttribute('data-focus-phase')).toBe('open');
+      expect(within(dialog).getByText('移动端清水混凝土直立展墙验证')).toBeTruthy();
+
+      const viewport = dialog.querySelector('[data-lightbox-viewport="true"]') as HTMLDivElement;
+      fireEvent.doubleClick(viewport);
+      expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).toBe(
+        '2.25',
+      );
+      fireEvent.doubleClick(viewport);
+      expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).toBe('1');
+
+      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      expect(dialog.querySelector('[data-lightbox-artwork-id="mob-2"]')).not.toBeNull();
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevHeight });
+    }
+  });
+
+  it('triggers desktop camera dolly scale(1.32) with matrix3d FLIP enter/exit and degrades to 120ms opacity fade under prefers-reduced-motion', async () => {
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                items: [
+                  {
+                    id: 'desk-1',
+                    title: '桌面推镜作品',
+                    description: '验证桌面推镜缩放与退场复位',
+                    category: '视觉',
+                    year: 2026,
+                    visibility: 'public',
+                    tags: ['矩阵'],
+                    cover_url: '/media/public/desk-1.webp',
+                  },
+                ],
+                total: 1,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } },
+            ),
+          ),
+        ),
+      );
+
+      // Desktop normal motion: camera dollies to scale(1.32) on enter (380ms) and returns to scale(1) on exit (320ms)
+      const desktopRender = render(<ArtApp />);
+      await waitFor(() => {
+        expect(desktopRender.container.querySelector('button[data-wall-slot="slot_01"]')).not.toBeNull();
+      });
+
+      const section = desktopRender.container.querySelector('section') as HTMLElement;
+      const plane = desktopRender.container.querySelector('[data-stage-plane="true"]') as HTMLElement;
+      vi.spyOn(section, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 1440,
+        height: 900,
+        right: 1440,
+        bottom: 900,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      });
+      vi.spyOn(plane, 'getBoundingClientRect').mockReturnValue({
+        left: -90,
+        top: 0,
+        width: 1620,
+        height: 900,
+        right: 1530,
+        bottom: 900,
+        x: -90,
+        y: 0,
+        toJSON: () => {},
+      });
+
+      vi.useFakeTimers();
+      const slotBtn = desktopRender.container.querySelector(
+        'button[data-wall-slot="slot_01"]',
+      ) as HTMLButtonElement;
+      expect(slotBtn.style.filter).toBe('');
+      expect(slotBtn.style.border).toContain('1.5px solid');
+      expect(slotBtn.querySelector('img')?.className).toContain('object-contain');
+      expect(slotBtn.querySelector('img')?.className).not.toContain('object-cover');
+      expect(desktopRender.container.querySelector('button[data-wall-slot="slot_04"]')).toBeNull();
+      const shadeLayer = slotBtn.querySelector('[data-wall-spotlight="true"]') as HTMLElement | null;
+      expect(shadeLayer).not.toBeNull();
+      expect(shadeLayer?.style.mixBlendMode).toBe('multiply');
+      fireEvent.click(slotBtn);
+
+      // Flush double-rAF + 380ms enter flight
+      await act(async () => {
+        vi.advanceTimersByTime(420);
+      });
+
+      const camera = desktopRender.container.querySelector('[data-art-camera="true"]') as HTMLDivElement;
+      expect(camera.style.transform).toBe('scale(1.32)');
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.getAttribute('data-focus-phase')).toBe('open');
+      // 0-deg focused lightbox frame & image must be 100% filter-free lossless
+      const focusFrame = dialog.querySelector('[data-focus-stage-frame="true"]') as HTMLElement;
+      expect(focusFrame.style.filter).toBe('');
+      expect((focusFrame.querySelector('img') as HTMLImageElement).style.filter).toBe('');
+      expect(
+        (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
+      ).toBe('1');
+
+      // Exit via Esc: caption hides immediately, camera returns to scale(1), unmounts after 320ms
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(camera.style.transform).toBe('scale(1)');
+      expect(dialog.getAttribute('data-focus-phase')).toBe('exiting');
+      expect(
+        (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
+      ).toBe('0');
+
+      await act(async () => {
+        vi.advanceTimersByTime(340);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      desktopRender.unmount();
+      vi.useRealTimers();
+
+      // Reduced motion: zero camera scale, pure 120ms opacity fade
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: query === '(prefers-reduced-motion: reduce)',
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
+      );
+      const reducedRender = render(<ArtApp />);
+      await waitFor(() => {
+        expect(reducedRender.container.querySelector('button[data-wall-slot="slot_01"]')).not.toBeNull();
+      });
+
+      vi.useFakeTimers();
+      fireEvent.click(reducedRender.container.querySelector('button[data-wall-slot="slot_01"]')!);
+      const reducedCamera = reducedRender.container.querySelector(
+        '[data-art-camera="true"]',
+      ) as HTMLDivElement;
+      expect(reducedCamera.style.transform).toBe('scale(1)');
+      await act(async () => {
+        vi.advanceTimersByTime(140);
+      });
+      expect(screen.getByRole('dialog').getAttribute('data-focus-phase')).toBe('open');
+
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await act(async () => {
+        vi.advanceTimersByTime(140);
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('filters live public artworks by category, hangs real works on concrete wall slots with zero blue tint or space. links, and navigates lossless #121212 lightbox', async () => {
     vi.stubGlobal(
       'fetch',
@@ -277,7 +559,9 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).not.toBe('1');
 
     fireEvent.click(within(dialog).getByRole('button', { name: /关闭|Close/i }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
   });
 
   it('falls back to ALL_CATEGORY when the selected category disappears after refetch', async () => {

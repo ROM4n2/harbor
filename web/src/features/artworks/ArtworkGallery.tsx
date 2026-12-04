@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { ArtworkFocusOrigin } from '@/features/artworks/focusOrigin';
 import type { ArtworkItem } from '@/shared/types/content';
 
 export const ALL_CATEGORY = '全部';
@@ -9,9 +10,11 @@ export function filterPublicArtworks(items: readonly ArtworkItem[]): ArtworkItem
 
 interface ArtworkGalleryProps {
   artworks: readonly ArtworkItem[];
-  onSelectArtwork: (artwork: ArtworkItem) => void;
+  onSelectArtwork: (artwork: ArtworkItem, origin?: ArtworkFocusOrigin) => void;
   selectedCategory?: string;
   onCategoryChange?: (category: string) => void;
+  hiddenArtworkId?: string | null;
+  registerCardRef?: (artworkId: string, el: HTMLElement | null) => void;
 }
 
 export function ArtworkGallery({
@@ -19,6 +22,8 @@ export function ArtworkGallery({
   onSelectArtwork,
   selectedCategory,
   onCategoryChange,
+  hiddenArtworkId = null,
+  registerCardRef,
 }: ArtworkGalleryProps) {
   const [internalCategory, setInternalCategory] = useState<string>(ALL_CATEGORY);
 
@@ -82,17 +87,53 @@ export function ArtworkGallery({
           <button
             key={artwork.id}
             type="button"
-            onClick={() => onSelectArtwork(artwork)}
+            onClick={(event) => {
+              const matEl =
+                event.currentTarget.querySelector<HTMLElement>('[data-archive-matboard="true"]') ??
+                event.currentTarget;
+              const rect = matEl.getBoundingClientRect();
+              const imgEl = matEl.querySelector('img');
+              const naturalRatio =
+                imgEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0
+                  ? imgEl.naturalWidth / imgEl.naturalHeight
+                  : undefined;
+              onSelectArtwork(artwork, {
+                rect: {
+                  left: rect.left,
+                  top: rect.top,
+                  width: rect.width,
+                  height: rect.height,
+                },
+                center: [rect.left + rect.width / 2, rect.top + rect.height / 2],
+                aspectRatio: naturalRatio,
+                source: 'archive-card',
+              });
+            }}
             className="group flex flex-col rounded-none border border-pure-mat/15 bg-concrete-base text-left transition-colors duration-150 hover:border-pure-mat/65"
           >
             {/* Archival pure #FFFFFF matboard — 100% neutral zero color distortion */}
-            <div className="bg-pure-mat p-4 sm:p-5">
-              <div className="aspect-[4/3] overflow-hidden bg-neutral-100">
-                <img
-                  src={artwork.thumbUrl ?? artwork.coverUrl}
-                  alt={artwork.title}
-                  className="h-full w-full object-cover transition-transform duration-300 ease-[var(--ease-kiln)] group-hover:scale-[1.02]"
-                />
+            <div
+              ref={(el) => registerCardRef?.(artwork.id, el)}
+              data-archive-matboard="true"
+              style={{ opacity: hiddenArtworkId === artwork.id ? 0 : 1 }}
+              className="bg-pure-mat p-4 transition-opacity duration-150 sm:p-5"
+            >
+              <div className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-pure-mat [container-type:size]">
+                <div
+                  data-mat-aperture="true"
+                  className="relative inline-flex border border-black/12 transition-transform duration-300 ease-[var(--ease-kiln)] group-hover:scale-[1.02]"
+                >
+                  <img
+                    src={artwork.thumbUrl ?? artwork.coverUrl}
+                    alt={artwork.title}
+                    className="block h-auto w-auto max-h-[calc(100cqh-2px)] max-w-[calc(100cqw-2px)] object-contain"
+                  />
+                  <span
+                    aria-hidden="true"
+                    style={{ boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.22)' }}
+                    className="pointer-events-none absolute inset-0"
+                  />
+                </div>
               </div>
             </div>
 
