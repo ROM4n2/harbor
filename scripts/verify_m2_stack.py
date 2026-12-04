@@ -17,7 +17,7 @@ REQUIRED_M2_FILES = (
     "deploy/nginx/http.conf.template",
     "scripts/backup_harbor.sh",
     "scripts/restore_harbor.sh",
-    "docs/2026-12-02-m2-deployment-runbook.md",
+    "docs/runbooks/2026-12-02-m2-deployment-runbook.md",
 )
 
 REQUIRED_M2_5_FILES = (
@@ -27,7 +27,7 @@ REQUIRED_M2_5_FILES = (
     "deploy/systemd/harbor-backup.timer",
     "deploy/systemd/harbor-restore-drill.service",
     "deploy/systemd/harbor-restore-drill.timer",
-    "docs/2026-12-03-m2-5-ops-runbook.md",
+    "docs/runbooks/2026-12-03-m2-5-ops-runbook.md",
 )
 
 REQUIRED_ENV_KEYS = (
@@ -326,11 +326,11 @@ def _check_systemd_and_runbook(contents: dict[str, str], errors: list[str]) -> N
     drill_svc = contents.get("deploy/systemd/harbor-restore-drill.service", "")
     if drill_svc and ("restore_harbor.sh" not in drill_svc or "latest-status.json" not in drill_svc):
         errors.append("[SYSTEMD] harbor-restore-drill.service must invoke restore_harbor.sh using latest-status.json")
-    runbook = contents.get("docs/2026-12-03-m2-5-ops-runbook.md", "")
+    runbook = contents.get("docs/runbooks/2026-12-03-m2-5-ops-runbook.md", "")
     if runbook:
         for topic in ("systemd", "restore_harbor.sh", "fail2ban", "unattended-upgrades", "DIRECT", "latest-status.json"):
             if topic not in runbook:
-                errors.append(f"[RUNBOOK] docs/2026-12-03-m2-5-ops-runbook.md missing topic: {topic}")
+                errors.append(f"[RUNBOOK] docs/runbooks/2026-12-03-m2-5-ops-runbook.md missing topic: {topic}")
 
 
 def main() -> int:

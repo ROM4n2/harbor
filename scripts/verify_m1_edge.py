@@ -15,7 +15,7 @@ REQUIRED_FILES = (
     "deploy/compose/Dockerfile.web",
     "deploy/compose/docker-compose.yml",
     "deploy/compose/.env.example",
-    "docs/2026-12-02-m1-deployment-runbook.md",
+    "docs/runbooks/archive/2026-12-02-m1-deployment-runbook.md",
 )
 
 REQUIRED_ENV_KEYS = (
