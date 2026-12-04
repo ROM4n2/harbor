@@ -50,6 +50,32 @@ func TestLoginLimiter_SlidingWindowAndRecovery(t *testing.T) {
 	}
 }
 
+func TestUsernameLoginLimiterSeparateNamespaceAndThreshold(t *testing.T) {
+	_, rdb := newTestRedis(t)
+	userLimiter := NewUsernameLoginLimiter(rdb)
+	ipLimiter := NewLoginLimiter(rdb, 5, time.Minute)
+	ctx := context.Background()
+
+	for i := 0; i < UsernameLoginMaxAttempts; i++ {
+		allowed, _, err := userLimiter.Allow(ctx, "shared:key")
+		if err != nil {
+			t.Fatalf("username attempt %d err: %v", i+1, err)
+		}
+		if !allowed {
+			t.Fatalf("username attempt %d blocked before threshold %d", i+1, UsernameLoginMaxAttempts)
+		}
+	}
+	allowed, _, err := userLimiter.Allow(ctx, "shared:key")
+	if err != nil || allowed {
+		t.Fatalf("expected username attempt %d to be blocked; got allowed=%v err=%v", UsernameLoginMaxAttempts+1, allowed, err)
+	}
+
+	allowed, _, err = ipLimiter.Allow(ctx, "shared:key")
+	if err != nil || !allowed {
+		t.Fatalf("IP limiter must use a separate Redis namespace; got allowed=%v err=%v", allowed, err)
+	}
+}
+
 func TestLoginLimiter_RedisFailureIsFailClosed(t *testing.T) {
 	mr, rdb := newTestRedis(t)
 	limiter := NewLoginLimiter(rdb, 5, 15*time.Minute)

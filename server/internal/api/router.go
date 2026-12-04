@@ -104,7 +104,9 @@ func NewPGPinger(pool *pgxpool.Pool) Pinger {
 }
 
 type redisPinger struct {
-	rdb interface{ Ping(context.Context) *redis.StatusCmd }
+	rdb interface {
+		Ping(context.Context) *redis.StatusCmd
+	}
 }
 
 func (p redisPinger) Ping(ctx context.Context) error {
@@ -121,17 +123,18 @@ func NewRedisPinger(rdb *redis.Client) Pinger {
 
 // Deps holds all runtime dependencies for the HTTP router.
 type Deps struct {
-	Config      config.Config
-	Logger      *slog.Logger
-	Querier     db.Querier
-	TxRunner    TxRunner
-	DBPinger    Pinger
-	RedisPinger Pinger
-	Sessions    *auth.SessionStore
-	Limiter     *auth.LoginLimiter
-	Processor   *media.Processor
-	Store       media.MediaStore
-	IPHashSalt  string
+	Config          config.Config
+	Logger          *slog.Logger
+	Querier         db.Querier
+	TxRunner        TxRunner
+	DBPinger        Pinger
+	RedisPinger     Pinger
+	Sessions        *auth.SessionStore
+	Limiter         *auth.LoginLimiter
+	UsernameLimiter *auth.LoginLimiter
+	Processor       *media.Processor
+	Store           media.MediaStore
+	IPHashSalt      string
 }
 
 // NewRouter builds the Gin engine and panics if TrustedProxies configuration is invalid.

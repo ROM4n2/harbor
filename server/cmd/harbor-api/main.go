@@ -103,20 +103,22 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 		TTL:          cfg.SessionTTL,
 	})
 	limiter := auth.NewLoginLimiter(rdb, cfg.LoginMaxAttempts, cfg.LoginWindow)
+	usernameLimiter := auth.NewUsernameLoginLimiter(rdb)
 	proc := media.NewProcessor(cfg.DecodeConcurrency, cfg.WatermarkText)
 
 	router, err := api.NewRouterChecked(api.Deps{
-		Config:      cfg,
-		Logger:      logger,
-		Querier:     db.New(pool),
-		TxRunner:    &api.PGXTxRunner{Pool: pool},
-		DBPinger:    api.NewPGPinger(pool),
-		RedisPinger: api.NewRedisPinger(rdb),
-		Sessions:    sessions,
-		Limiter:     limiter,
-		Processor:   proc,
-		Store:       store,
-		IPHashSalt:  cfg.SessionSecret,
+		Config:          cfg,
+		Logger:          logger,
+		Querier:         db.New(pool),
+		TxRunner:        &api.PGXTxRunner{Pool: pool},
+		DBPinger:        api.NewPGPinger(pool),
+		RedisPinger:     api.NewRedisPinger(rdb),
+		Sessions:        sessions,
+		Limiter:         limiter,
+		UsernameLimiter: usernameLimiter,
+		Processor:       proc,
+		Store:           store,
+		IPHashSalt:      cfg.SessionSecret,
 	})
 	if err != nil {
 		return fmt.Errorf("configure HTTP router: %w", err)

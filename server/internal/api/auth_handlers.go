@@ -2,7 +2,9 @@ package api
 
 import (
 	"net/http"
+	"net/netip"
 	"strings"
+	"time"
 
 	"harbor/server/internal/auth"
 	"harbor/server/internal/httperr"
@@ -14,6 +16,39 @@ import (
 type loginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
+}
+
+// loginClientIP prefers the proxy-overwritten X-Real-IP; inside the trusted proxy chain the
+// direct peer is used instead of client-controlled X-Forwarded-For when that header is absent.
+func loginClientIP(c *gin.Context, trustedProxies []string) string {
+	if realIP := strings.TrimSpace(c.GetHeader("X-Real-IP")); realIP != "" {
+		return realIP
+	}
+	remote := strings.TrimSpace(c.RemoteIP())
+	if isTrustedProxyIP(remote, trustedProxies) {
+		return remote
+	}
+	return c.ClientIP()
+}
+
+func isTrustedProxyIP(remote string, trustedProxies []string) bool {
+	addr, err := netip.ParseAddr(remote)
+	if err != nil {
+		return false
+	}
+	for _, entry := range trustedProxies {
+		entry = strings.TrimSpace(entry)
+		if prefix, err := netip.ParsePrefix(entry); err == nil {
+			if prefix.Contains(addr) {
+				return true
+			}
+			continue
+		}
+		if trusted, err := netip.ParseAddr(entry); err == nil && trusted == addr {
+			return true
+		}
+	}
+	return false
 }
 
 func loginHandler(deps Deps) gin.HandlerFunc {
@@ -29,20 +64,16 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ipHash := auth.HashIP(c.ClientIP(), deps.IPHashSalt)
-		limitKey := c.ClientIP() + ":" + username
+		loginIP := loginClientIP(c, deps.Config.TrustedProxies)
+		ipHash := auth.HashIP(loginIP, deps.IPHashSalt)
+		limitKey := loginIP + ":" + username
 
-		if deps.Limiter == nil || deps.Sessions == nil {
+		if deps.Limiter == nil || deps.UsernameLimiter == nil || deps.Sessions == nil {
 			httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("auth_unavailable", "authentication service unavailable", nil))
 			return
 		}
 
-		allowed, retryAfter, err := deps.Limiter.Allow(c.Request.Context(), limitKey)
-		if err != nil {
-			httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("rate_limiter_unavailable", "authentication service temporarily unavailable", err))
-			return
-		}
-		if !allowed {
+		rateLimited := func(retryAfter time.Duration) {
 			recordAuditBestEffort(c, deps, auth.AuditEntry{
 				Action:     "auth.login",
 				TargetType: "user",
@@ -51,6 +82,25 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 				Result:     "rate_limited",
 			})
 			httperr.WriteError(c, deps.Logger, httperr.TooManyRequests("too many login attempts, please try again later", retryAfter, nil))
+		}
+
+		allowed, retryAfter, err := deps.Limiter.Allow(c.Request.Context(), limitKey)
+		if err != nil {
+			httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("rate_limiter_unavailable", "authentication service temporarily unavailable", err))
+			return
+		}
+		if !allowed {
+			rateLimited(retryAfter)
+			return
+		}
+
+		allowed, retryAfter, err = deps.UsernameLimiter.Allow(c.Request.Context(), username)
+		if err != nil {
+			httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("rate_limiter_unavailable", "authentication service temporarily unavailable", err))
+			return
+		}
+		if !allowed {
+			rateLimited(retryAfter)
 			return
 		}
 
@@ -72,7 +122,14 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if !user.IsActive {
-			httperr.WriteError(c, deps.Logger, httperr.Forbidden("account is disabled", nil))
+			recordAuditBestEffort(c, deps, auth.AuditEntry{
+				Action:     "auth.login",
+				TargetType: "user",
+				TargetID:   username,
+				IPHash:     ipHash,
+				Result:     "denied",
+			})
+			httperr.WriteError(c, deps.Logger, httperr.Unauthorized("invalid username or password", nil))
 			return
 		}
 
@@ -92,6 +149,9 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 
 		if err := deps.Limiter.Reset(c.Request.Context(), limitKey); err != nil {
 			deps.Logger.Warn("failed to reset login rate limit", "error", err)
+		}
+		if err := deps.UsernameLimiter.Reset(c.Request.Context(), username); err != nil {
+			deps.Logger.Warn("failed to reset username login rate limit", "error", err)
 		}
 
 		sess, err := deps.Sessions.Create(c.Request.Context(), user)

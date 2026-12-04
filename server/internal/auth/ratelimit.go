@@ -35,15 +35,24 @@ redis.call('PEXPIRE', key, window_ms)
 return {1, 0}
 `)
 
+const (
+	// UsernameLoginMaxAttempts is the global per-username failure quota across all source IPs.
+	UsernameLoginMaxAttempts = 10
+	usernameLoginWindow      = 15 * time.Minute
+	loginKeyPrefix           = "harbor:rl:login:"
+	usernameLoginKeyPrefix   = "harbor:rl:login:user:"
+)
+
 // LoginLimiter enforces an atomic Redis sliding-window rate limit.
 type LoginLimiter struct {
 	rdb         *redis.Client
 	maxAttempts int
 	window      time.Duration
 	now         func() time.Time
+	keyPrefix   string
 }
 
-// NewLoginLimiter constructs a Redis-backed sliding-window limiter.
+// NewLoginLimiter constructs a Redis-backed sliding-window limiter keyed by IP and username.
 func NewLoginLimiter(rdb *redis.Client, maxAttempts int, window time.Duration) *LoginLimiter {
 	if maxAttempts <= 0 {
 		maxAttempts = 5
@@ -56,7 +65,15 @@ func NewLoginLimiter(rdb *redis.Client, maxAttempts int, window time.Duration) *
 		maxAttempts: maxAttempts,
 		window:      window,
 		now:         time.Now,
+		keyPrefix:   loginKeyPrefix,
 	}
+}
+
+// NewUsernameLoginLimiter constructs a limiter with a separate Redis namespace and quota for global per-username failures.
+func NewUsernameLoginLimiter(rdb *redis.Client) *LoginLimiter {
+	limiter := NewLoginLimiter(rdb, UsernameLoginMaxAttempts, usernameLoginWindow)
+	limiter.keyPrefix = usernameLoginKeyPrefix
+	return limiter
 }
 
 // Allow checks and records an attempt in the sliding window, failing closed if Redis errors.
@@ -77,7 +94,7 @@ func (l *LoginLimiter) Allow(ctx context.Context, key string) (bool, time.Durati
 	}
 	member := fmt.Sprintf("%d:%s", nowMs, nonce)
 
-	res, err := slidingWindowScript.Run(ctx, l.rdb, []string{rateLimitKey(cleanKey)}, nowMs, windowMs, l.maxAttempts, member).Int64Slice()
+	res, err := slidingWindowScript.Run(ctx, l.rdb, []string{l.redisKey(cleanKey)}, nowMs, windowMs, l.maxAttempts, member).Int64Slice()
 	if err != nil {
 		return false, 0, fmt.Errorf("execute login rate limit script: %w", err)
 	}
@@ -99,14 +116,14 @@ func (l *LoginLimiter) Reset(ctx context.Context, key string) error {
 	if cleanKey == "" {
 		return nil
 	}
-	if err := l.rdb.Del(ctx, rateLimitKey(cleanKey)).Err(); err != nil {
+	if err := l.rdb.Del(ctx, l.redisKey(cleanKey)).Err(); err != nil {
 		return fmt.Errorf("reset rate limit key: %w", err)
 	}
 	return nil
 }
 
-func rateLimitKey(key string) string {
-	return "harbor:rl:login:" + key
+func (l *LoginLimiter) redisKey(key string) string {
+	return l.keyPrefix + key
 }
 
 func randomHex(n int) (string, error) {
