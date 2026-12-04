@@ -12,7 +12,9 @@ so CI can gate the logic itself without a privileged host.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,8 +81,12 @@ def satisfied(mode: int, actor: Actor, owner: int, group: int, spec: str) -> boo
 
 
 def traversable(path: Path, actor: Actor) -> bool:
-    """Every ancestor must be searchable by ``actor`` for the path to be usable."""
-    current = path
+    """Every ancestor directory must be searchable by ``actor``.
+
+    The target itself is intentionally excluded: regular files do not need the
+    execute bit, so starting the walk at ``path`` would flag every 0640 key.
+    """
+    current = path.parent
     while True:
         info = current.stat()
         if not satisfied(info.st_mode, actor, info.st_uid, info.st_gid, "x"):
@@ -129,6 +135,36 @@ def collect(root: Path, repo: Path, sysctl_file: Path) -> list[str]:
     return issues
 
 
+def traverse_regressions() -> list[str]:
+    """Regression cases for the ancestor-only walk (a 0640 key must be usable)."""
+    if os.name != "posix":
+        print("[SKIP] traverse regression cases require POSIX permission bits")
+        return []
+
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        holder = Path(tmp) / "certs"
+        holder.mkdir()
+        key = holder / "server.key"
+        key.write_text("x", encoding="utf-8")
+        os.chmod(key, 0o640)
+        os.chmod(holder, 0o755)
+
+        info = holder.stat()
+        me = Actor("self", info.st_uid, info.st_gid)
+        if not traversable(key, me):
+            problems.append("traversable(): 0640 file under 0755 directory was rejected")
+
+        os.chmod(holder, 0o700)
+        if not traversable(key, me):
+            problems.append("traversable(): owner lost access to its own 0700 directory")
+
+        outsider = Actor("outsider", info.st_uid + 1, info.st_gid + 1)
+        if traversable(key, outsider):
+            problems.append("traversable(): unrelated uid passed a 0700 directory")
+    return problems
+
+
 def self_test() -> bool:
     cases = (
         # mode, actor, owner, group, spec, expected
@@ -150,11 +186,12 @@ def self_test() -> bool:
         for got in (satisfied(mode, actor, owner, group, spec),)
         if got != want
     ]
+    failures.extend(traverse_regressions())
     for line in failures:
         print(f"[FAIL] {line}", file=sys.stderr)
     if failures:
         return False
-    print(f"[PASS] permission model self-test ({len(cases)} cases)")
+    print(f"[PASS] permission model self-test ({len(cases)} cases + 3 traverse regression cases)")
     return True
 
 
