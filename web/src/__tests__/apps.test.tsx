@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApexApp } from '@/apps/ApexApp';
 import { ArtApp } from '@/apps/ArtApp';
@@ -331,5 +331,133 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
     await waitFor(() => {
       expect(within(stream).getByText('港湾字标系统')).toBeTruthy();
     });
+  });
+
+  it('uses non-passive wheel zoom in ArtworkLightbox and respects prefers-reduced-motion in ArtApp scrollToStream', async () => {
+    const addListenerSpy = vi.spyOn(HTMLElement.prototype, 'addEventListener');
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'pub-wheel-1',
+                title: '滚轮缩放检验',
+                description: '检验非 passive wheel 监听与 reduced-motion 滚动',
+                category: '视觉',
+                year: 2026,
+                visibility: 'public',
+                tags: [],
+                cover_url: '/media/public/pub-wheel-1.webp',
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    );
+
+    const { container } = render(<ArtApp />);
+    await waitFor(() => {
+      expect(screen.getAllByText('滚轮缩放检验').length).toBeGreaterThanOrEqual(1);
+    });
+
+    const streamEl = container.querySelector('#exhibition-stream') as HTMLElement;
+    const scrollSpy = vi.fn();
+    streamEl.scrollIntoView = scrollSpy;
+
+    fireEvent.click(screen.getByRole('button', { name: /漫游展览/i }));
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto' });
+
+    fireEvent.click(container.querySelector('button[data-wall-slot="slot_01"]')!);
+    const dialog = screen.getByRole('dialog');
+    const viewport = dialog.querySelector('[data-lightbox-viewport="true"]') as HTMLDivElement;
+    expect(viewport).not.toBeNull();
+
+    const wheelRegistration = addListenerSpy.mock.calls.find(
+      ([type, , options]) =>
+        type === 'wheel' &&
+        typeof options === 'object' &&
+        options !== null &&
+        (options as AddEventListenerOptions).passive === false,
+    );
+    expect(wheelRegistration).toBeDefined();
+
+    const wheelEvent = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
+    act(() => {
+      viewport.dispatchEvent(wheelEvent);
+    });
+    expect(wheelEvent.defaultPrevented).toBe(true);
+    await waitFor(() => {
+      expect(dialog.querySelector('[data-zoom-level]')?.getAttribute('data-zoom-level')).toBe(
+        '1.25',
+      );
+    });
+  });
+
+  it('reactively pauses PortalPage WaterLevelRuler when prefers-reduced-motion changes to reduce', () => {
+    const listeners = new Map<string, Set<(event: MediaQueryListEvent) => void>>();
+    const state = { reduced: false };
+
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        get matches() {
+          if (query === '(pointer: fine)') return true;
+          if (query === '(prefers-reduced-motion: reduce)') return state.reduced;
+          return false;
+        },
+        media: query,
+        onchange: null,
+        addEventListener: (_type: string, cb: (event: MediaQueryListEvent) => void) => {
+          if (!listeners.has(query)) listeners.set(query, new Set());
+          listeners.get(query)!.add(cb);
+        },
+        removeEventListener: (_type: string, cb: (event: MediaQueryListEvent) => void) => {
+          listeners.get(query)?.delete(cb);
+        },
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1000 });
+    const { container } = render(<ApexApp initialEntries={['/']} />);
+    const cursor = container.querySelector('[data-water-ruler-cursor="true"]') as HTMLDivElement;
+    expect(cursor).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new MouseEvent('pointermove', { clientY: 200 }));
+    });
+    expect(cursor.style.top).toBe('20%');
+
+    // Toggle prefers-reduced-motion dynamically without remounting
+    act(() => {
+      state.reduced = true;
+      listeners.get('(prefers-reduced-motion: reduce)')?.forEach((cb) => {
+        cb({ matches: true, media: '(prefers-reduced-motion: reduce)' } as MediaQueryListEvent);
+      });
+    });
+
+    act(() => {
+      window.dispatchEvent(new MouseEvent('pointermove', { clientY: 800 }));
+    });
+    expect(cursor.style.top).toBe('20%');
   });
 });

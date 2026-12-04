@@ -175,11 +175,39 @@
   outline-offset: 2px;
 }
 
-/* Neutral focus ring for art. & space. zero-blue-tint zones */
+/* Neutral focus ring, text selection, and monochrome scrollbars for art. zero-blue-tint zones */
 .neutral-focus:focus-visible,
 .neutral-surface :focus-visible {
   outline: 2px solid var(--color-pure-mat);
   outline-offset: 2px;
+}
+
+.neutral-surface ::selection,
+html:has(.neutral-surface) ::selection {
+  background-color: var(--color-pure-mat);
+  color: var(--color-ink-black);
+}
+
+.neutral-surface,
+.neutral-surface *,
+html:has(.neutral-surface) {
+  scrollbar-color: #737373 var(--color-gallery-void);
+}
+
+.neutral-surface ::-webkit-scrollbar-track,
+html:has(.neutral-surface)::-webkit-scrollbar-track {
+  background-color: var(--color-gallery-void);
+}
+
+.neutral-surface ::-webkit-scrollbar-thumb,
+html:has(.neutral-surface)::-webkit-scrollbar-thumb {
+  background-color: #737373;
+  border-radius: 0px;
+}
+
+.neutral-surface ::-webkit-scrollbar-thumb:hover,
+html:has(.neutral-surface)::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-pure-mat);
 }
 
 @media (prefers-reduced-motion: reduce) {

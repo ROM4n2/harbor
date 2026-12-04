@@ -10,7 +10,12 @@ import { ArtworkLightbox } from '@/features/artworks/ArtworkLightbox';
 import { HarborApiError, fetchPublicArtworks } from '@/shared/api/harborApi';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
-import { ViewportStage, type DebugQuad, type StageMetrics } from '@/shared/stage/ViewportStage';
+import {
+  ViewportStage,
+  usePrefersReducedMotion,
+  type DebugQuad,
+  type StageMetrics,
+} from '@/shared/stage/ViewportStage';
 import { geometryManifest } from '@/shared/stage/geometry';
 import { computeHomographyMatrix3d, denormalizeCorners } from '@/shared/stage/homography';
 import type { ArtworkItem } from '@/shared/types/content';
@@ -46,6 +51,7 @@ function useIsCompactViewport(): boolean {
 
 function ArtGalleryShell() {
   const isCompact = useIsCompactViewport();
+  const reducedMotion = usePrefersReducedMotion();
   const [selectedArtwork, setSelectedArtwork] = useState<ArtworkItem | null>(null);
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<string>(ALL_CATEGORY);
@@ -85,7 +91,7 @@ function ArtGalleryShell() {
       setSelectedCategory(category);
     }
     const el = document.getElementById('exhibition-stream');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    el?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   };
 
   const renderWallOverlay = (metrics: StageMetrics) => {

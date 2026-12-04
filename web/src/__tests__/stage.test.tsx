@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
@@ -123,6 +123,82 @@ describe('M1 Homography & ViewportStage Contract', () => {
     );
     expect(container.querySelector('[data-debug-wireframe="true"]')).not.toBeNull();
     expect(container.querySelector('polygon[data-debug-quad="berth_01"]')).not.toBeNull();
+  });
+
+  it('disables ViewportStage parallax transforms when prefers-reduced-motion: reduce matches', () => {
+    const plate = geometryManifest.plates['home-desktop'];
+    const mockMatchMedia = (reduced: boolean) =>
+      vi.fn((query: string) => ({
+        matches:
+          query === '(pointer: fine)'
+            ? true
+            : query === '(prefers-reduced-motion: reduce)'
+              ? reduced
+              : false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+    vi.stubGlobal('matchMedia', mockMatchMedia(false));
+    const { container, unmount } = render(
+      <ViewportStage
+        plateSrc={`/${plate.file}`}
+        plateWidth={plate.width}
+        plateHeight={plate.height}
+        plateAlt="Harbor terminal"
+        parallax={true}
+      />,
+    );
+
+    const outer = container.firstElementChild as HTMLDivElement;
+    vi.spyOn(outer, 'getBoundingClientRect').mockReturnValue({
+      width: 1440,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1440,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    fireEvent.pointerMove(outer, { clientX: 100, clientY: 100 });
+    const planeActive = container.querySelector('[data-stage-plane="true"]') as HTMLDivElement;
+    expect(planeActive.style.transform).toContain('translate3d(');
+    unmount();
+
+    vi.stubGlobal('matchMedia', mockMatchMedia(true));
+    const reducedRender = render(
+      <ViewportStage
+        plateSrc={`/${plate.file}`}
+        plateWidth={plate.width}
+        plateHeight={plate.height}
+        plateAlt="Harbor terminal"
+        parallax={true}
+      />,
+    );
+    const reducedOuter = reducedRender.container.firstElementChild as HTMLDivElement;
+    vi.spyOn(reducedOuter, 'getBoundingClientRect').mockReturnValue({
+      width: 1440,
+      height: 900,
+      top: 0,
+      left: 0,
+      right: 1440,
+      bottom: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    fireEvent.pointerMove(reducedOuter, { clientX: 100, clientY: 100 });
+    const planeReduced = reducedRender.container.querySelector(
+      '[data-stage-plane="true"]',
+    ) as HTMLDivElement;
+    expect(planeReduced.style.transform).toBe('');
   });
 
   it('enforces HarborTopBar default SPACE. isolation and renders low-key SPACE. only when opted in', () => {

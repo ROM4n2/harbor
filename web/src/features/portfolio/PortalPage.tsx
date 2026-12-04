@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/shared/lib/utils';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
-import { ViewportStage, type DebugQuad, type StageMetrics } from '@/shared/stage/ViewportStage';
+import {
+  ViewportStage,
+  useFinePointer,
+  usePrefersReducedMotion,
+  type DebugQuad,
+  type StageMetrics,
+} from '@/shared/stage/ViewportStage';
 import { HARBOR_URLS, geometryManifest } from '@/shared/stage/geometry';
 import {
   computeHomographyMatrix3d,
@@ -610,13 +616,12 @@ export function PortalPage() {
 }
 
 function WaterLevelRuler() {
+  const finePointer = useFinePointer();
+  const reducedMotion = usePrefersReducedMotion();
   const [cursorRatio, setCursorRatio] = useState(0.5);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const fine = window.matchMedia?.('(pointer: fine)').matches;
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!fine || reduced) return;
+    if (typeof window === 'undefined' || !finePointer || reducedMotion) return;
 
     const onMove = (event: PointerEvent) => {
       if (window.innerHeight <= 0) return;
@@ -626,7 +631,7 @@ function WaterLevelRuler() {
 
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
-  }, []);
+  }, [finePointer, reducedMotion]);
 
   return (
     <aside
@@ -660,9 +665,10 @@ function WaterLevelRuler() {
 
         {/* Active Y-axis depth cursor */}
         <div
+          data-water-ruler-cursor="true"
           style={{
             top: `${(cursorRatio * 100).toFixed(2)}%`,
-            transition: 'top 150ms cubic-bezier(0.2, 0, 0, 1)',
+            transition: reducedMotion ? undefined : 'top 150ms cubic-bezier(0.2, 0, 0, 1)',
           }}
           className="absolute -left-[3px] flex -translate-y-1/2 items-center gap-1"
         >

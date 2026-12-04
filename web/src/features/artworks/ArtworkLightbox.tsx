@@ -1,4 +1,4 @@
-import { useEffect, useState, type WheelEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ArtworkItem } from '@/shared/types/content';
 import {
@@ -28,6 +28,7 @@ export function ArtworkLightbox({
   onClose,
 }: ArtworkLightboxProps) {
   const [zoom, setZoom] = useState(1);
+  const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
 
   const currentIndex =
     artwork && artworks && artworks.length > 1
@@ -67,11 +68,20 @@ export function ArtworkLightbox({
   const clampZoom = (next: number) =>
     Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)) * 100) / 100;
 
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const delta = event.deltaY < 0 ? 0.25 : -0.25;
-    setZoom((prev) => clampZoom(prev + delta));
-  };
+  useEffect(() => {
+    if (!viewportEl) return;
+
+    const handleNativeWheel = (event: globalThis.WheelEvent) => {
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? 0.25 : -0.25;
+      setZoom((prev) => clampZoom(prev + delta));
+    };
+
+    viewportEl.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => {
+      viewportEl.removeEventListener('wheel', handleNativeWheel);
+    };
+  }, [viewportEl]);
 
   return (
     <Dialog open={Boolean(artwork)} onOpenChange={(open) => !open && onClose()}>
@@ -141,7 +151,8 @@ export function ArtworkLightbox({
           {/* 0-degree flat lossless neutral viewing frame — 100% pure #FFFFFF matboard on #121212 */}
           <div className="relative mt-5">
             <div
-              onWheel={handleWheel}
+              ref={setViewportEl}
+              data-lightbox-viewport="true"
               className="flex max-h-[62vh] min-h-[280px] items-center justify-center overflow-auto rounded-none border border-pure-mat/15 bg-gallery-void p-4 sm:p-6"
             >
               <div
