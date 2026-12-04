@@ -232,7 +232,7 @@ func (m *memRepo) UpdateArtwork(_ context.Context, arg db.UpdateArtworkParams) (
 		return db.Artwork{}, errors.New("simulated update failure")
 	}
 	a, ok := m.artworks[arg.ID]
-	if !ok {
+	if !ok || a.AuthorID != arg.AuthorID {
 		return db.Artwork{}, errors.New("no rows in result set")
 	}
 	a.Title = arg.Title
@@ -248,14 +248,14 @@ func (m *memRepo) UpdateArtwork(_ context.Context, arg db.UpdateArtworkParams) (
 	return a, nil
 }
 
-func (m *memRepo) DeleteArtwork(_ context.Context, id uuid.UUID) (db.Artwork, error) {
-	a, ok := m.artworks[id]
-	if !ok {
+func (m *memRepo) DeleteArtwork(_ context.Context, arg db.DeleteArtworkParams) (db.Artwork, error) {
+	a, ok := m.artworks[arg.ID]
+	if !ok || a.AuthorID != arg.AuthorID {
 		return db.Artwork{}, errors.New("no rows in result set")
 	}
-	delete(m.artworks, id)
+	delete(m.artworks, arg.ID)
 	for mid, ma := range m.media {
-		if ma.ArtworkID == id {
+		if ma.ArtworkID == arg.ID {
 			delete(m.media, mid)
 		}
 	}
@@ -831,5 +831,112 @@ func TestAPI_DBTxFailureRollbackConcurrentPatchAuthLifecycleAndDelete(t *testing
 	st.router.ServeHTTP(wMeAfterAll, reqMeAfterAll)
 	if wMeAfterAll.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 after logout-all, got %d", wMeAfterAll.Code)
+	}
+}
+
+func uploadArtwork(t *testing.T, st *testStack, cookie *http.Cookie, title, visibility string) artworkResponse {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("title", title)
+	_ = mw.WriteField("visibility", visibility)
+	fw, err := mw.CreateFormFile("file", "idor.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = fw.Write(samplePNG(t))
+	_ = mw.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/artworks", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	st.router.ServeHTTP(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("upload status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Item artworkResponse `json:"item"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp.Item
+}
+
+func artworksForUser(t *testing.T, st *testStack, cookie *http.Cookie) []artworkResponse {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/artworks", nil)
+	req.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	st.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Items []artworkResponse `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp.Items
+}
+
+func TestAPI_IDORCrossAccountUpdateAndDeleteRejected(t *testing.T) {
+	st := newTestStack(t)
+	partnerCookie := loginCookie(t, st.router, "partner_user", "partner-pass-123")
+	ownerCookie := loginCookie(t, st.router, "owner_user", "owner-pass-123")
+
+	ownerArtwork := uploadArtwork(t, st, ownerCookie, "Owner Secret", "private")
+	before := artworksForUser(t, st, ownerCookie)
+	if len(before) != 1 || before[0].ID != ownerArtwork.ID || before[0].Title != "Owner Secret" || before[0].Visibility != "private" {
+		t.Fatalf("unexpected owner artwork baseline: %+v", before)
+	}
+
+	reqPatch := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+ownerArtwork.ID,
+		bytes.NewReader([]byte(`{"visibility":"public","title":"hijacked"}`)))
+	reqPatch.Header.Set("Content-Type", "application/json")
+	reqPatch.AddCookie(partnerCookie)
+	wPatch := httptest.NewRecorder()
+	st.router.ServeHTTP(wPatch, reqPatch)
+	if wPatch.Code != http.StatusNotFound {
+		t.Fatalf("cross-account PATCH got %d, want 404 body=%s", wPatch.Code, wPatch.Body.String())
+	}
+
+	afterPatch := artworksForUser(t, st, ownerCookie)
+	if len(afterPatch) != 1 || afterPatch[0].Title != "Owner Secret" || afterPatch[0].Visibility != "private" {
+		t.Fatalf("cross-account PATCH mutated owner artwork: %+v", afterPatch)
+	}
+	privFiles, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
+	pubFiles, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "public", "*.webp"))
+	if len(privFiles) != 2 || len(pubFiles) != 0 {
+		t.Fatalf("cross-account PATCH moved media: priv=%d pub=%d", len(privFiles), len(pubFiles))
+	}
+
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/v1/artworks/"+ownerArtwork.ID, nil)
+	reqDel.AddCookie(partnerCookie)
+	wDel := httptest.NewRecorder()
+	st.router.ServeHTTP(wDel, reqDel)
+	if wDel.Code != http.StatusNotFound {
+		t.Fatalf("cross-account DELETE got %d, want 404 body=%s", wDel.Code, wDel.Body.String())
+	}
+
+	afterDel := artworksForUser(t, st, ownerCookie)
+	if len(afterDel) != 1 || afterDel[0].ID != ownerArtwork.ID {
+		t.Fatalf("cross-account DELETE removed owner artwork: %+v", afterDel)
+	}
+	privFiles, _ = filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
+	if len(privFiles) != 2 {
+		t.Fatalf("cross-account DELETE removed media: priv=%d", len(privFiles))
+	}
+
+	reqUnknown := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+uuid.NewString(),
+		bytes.NewReader([]byte(`{"title":"x"}`)))
+	reqUnknown.Header.Set("Content-Type", "application/json")
+	reqUnknown.AddCookie(partnerCookie)
+	wUnknown := httptest.NewRecorder()
+	st.router.ServeHTTP(wUnknown, reqUnknown)
+	if wUnknown.Code != http.StatusNotFound {
+		t.Fatalf("unknown artwork PATCH got %d, want 404", wUnknown.Code)
 	}
 }

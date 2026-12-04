@@ -16,7 +16,7 @@ type Querier interface {
 	CountPublicArtworks(ctx context.Context) (int64, error)
 	CreateArtwork(ctx context.Context, arg CreateArtworkParams) (Artwork, error)
 	CreateMediaAsset(ctx context.Context, arg CreateMediaAssetParams) (MediaAsset, error)
-	DeleteArtwork(ctx context.Context, id uuid.UUID) (Artwork, error)
+	DeleteArtwork(ctx context.Context, arg DeleteArtworkParams) (Artwork, error)
 	GetArtworkByID(ctx context.Context, id uuid.UUID) (Artwork, error)
 	GetMediaAssetByArtworkID(ctx context.Context, artworkID uuid.UUID) (MediaAsset, error)
 	GetMediaAssetByID(ctx context.Context, id uuid.UUID) (MediaAsset, error)

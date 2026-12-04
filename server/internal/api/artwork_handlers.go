@@ -279,6 +279,9 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 				}
 				return err
 			}
+			if existing.AuthorID != sess.UserID {
+				return httperr.NotFound("artwork not found", nil)
+			}
 			asset, err := q.GetMediaAssetByArtworkID(ctx, id)
 			if err != nil {
 				if isNoRows(err) {
@@ -314,6 +317,7 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 				Tags:           nextTags,
 				CoverObjectKey: moved.FullKey,
 				SortOrder:      nextSort,
+				AuthorID:       sess.UserID,
 			})
 			if err != nil {
 				return err
@@ -414,14 +418,23 @@ func deleteArtworkHandler(deps Deps) gin.HandlerFunc {
 		var asset db.MediaAsset
 		var hasAsset bool
 		txErr := deps.TxRunner.WithArtworkTx(ctx, id, func(q db.Querier) error {
-			var err error
+			existing, err := q.GetArtworkByID(ctx, id)
+			if err != nil {
+				if isNoRows(err) {
+					return httperr.NotFound("artwork not found", err)
+				}
+				return err
+			}
+			if existing.AuthorID != sess.UserID {
+				return httperr.NotFound("artwork not found", nil)
+			}
 			asset, err = q.GetMediaAssetByArtworkID(ctx, id)
 			if err == nil {
 				hasAsset = true
 			} else if !isNoRows(err) {
 				return err
 			}
-			_, err = q.DeleteArtwork(ctx, id)
+			_, err = q.DeleteArtwork(ctx, db.DeleteArtworkParams{ID: id, AuthorID: sess.UserID})
 			return err
 		})
 		if txErr != nil {
