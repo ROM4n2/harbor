@@ -1,7 +1,7 @@
 # Design Specification: Harbor 个人多用途站点平台
 
 **Date**: 2026-12-02 | **Status**: APPROVED | **Target Path**: `docs/specs/2026-12-02-harbor-design.md`  
-**Upstream Requirements**: [`docs/2026-12-02-harbor-requirements.md`](../2026-12-02-harbor-requirements.md)  
+**Upstream Requirements**: [`docs/specs/2026-12-02-harbor-requirements.md`](2026-12-02-harbor-requirements.md)  
 **Companion ADR**: [`docs/adr/0001-harbor-architecture.md`](../adr/0001-harbor-architecture.md)
 
 ---
@@ -103,7 +103,7 @@ Internet :443 (TLS)
 
 ```text
 harbor/
-├── docs/                 # 需求、设计规格书 (specs/)、ADR (adr/)、变更与运维记录
+├── docs/                 # 文档索引、需求与规格 (specs/)、ADR (adr/)、部署运维 (runbooks/)、审计报告 (reports/)；过时文档进各自 archive/
 ├── web/                  # React + TS + Vite + Tailwind 前端（按子域入口/路由组织）
 ├── server/               # Go + Gin + sqlc + pgx 后端（M2 引入）
 ├── deploy/

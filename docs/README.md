@@ -1,0 +1,53 @@
+# Harbor 文档索引
+
+本目录按主题分层；过时或被取代的文档进各自子目录的 `archive/`，不在本层设统一归档目录。所有文件名带日期（`*-YYYY-MM-DD.md`），一文档一主题。
+
+## 需求与规格（`specs/`）
+
+| 文档 | 主题 | 状态 |
+|---|---|---|
+| [`2026-12-02-harbor-requirements.md`](specs/2026-12-02-harbor-requirements.md) | 用户原话、点选倾向与事实交接（真相源） | 生效 |
+| [`2026-12-02-harbor-design.md`](specs/2026-12-02-harbor-design.md) | 系统总体设计规格书 | APPROVED |
+| [`2026-12-03-harbor-redesign-spec.md`](specs/2026-12-03-harbor-redesign-spec.md) | 全站建筑底图 0px 视觉重构施工规格 | 生效（12-04 已按此上线） |
+
+<details>
+<summary>归档（specs/archive/）</summary>
+
+| 文档 | 归档理由 |
+|---|---|
+| [`2026-12-03-harbor-ui-design-draft.md`](specs/archive/2026-12-03-harbor-ui-design-draft.md) | 钴蓝流釉 UI 草稿，未获批准；视觉方案已被重构规格与 12-04 上线实现取代 |
+
+</details>
+
+## 架构决策（`adr/`）
+
+| 文档 | 主题 | 状态 |
+|---|---|---|
+| [`0001-harbor-architecture.md`](adr/0001-harbor-architecture.md) | 总体架构、端口复用、技术栈与单机/k8s 边界 | accepted（由 ADR-0002 修订） |
+| [`0002-harbor-post-m2-evolution.md`](adr/0002-harbor-post-m2-evolution.md) | 后 M2 演进、前端分层、实时选型、轻量生产化与 MCP 边界 | accepted |
+
+索引见 [`adr/README.md`](adr/README.md)。
+
+## 部署与运维（`runbooks/`）
+
+| 文档 | 主题 |
+|---|---|
+| [`2026-12-02-m2-deployment-runbook.md`](runbooks/2026-12-02-m2-deployment-runbook.md) | M2 全栈部署与验收 |
+| [`2026-12-03-m2-5-ops-runbook.md`](runbooks/2026-12-03-m2-5-ops-runbook.md) | M2.5 轻量生产化运维（备份/恢复演练/拨测/fail2ban） |
+| [`2026-12-04-harbor-redesign-deploy-runbook.md`](runbooks/2026-12-04-harbor-redesign-deploy-runbook.md) | 视觉重构与前端上线（最新部署记录） |
+
+<details>
+<summary>归档（runbooks/archive/）</summary>
+
+| 文档 | 归档理由 |
+|---|---|
+| [`2026-12-02-m1-deployment-runbook.md`](runbooks/archive/2026-12-02-m1-deployment-runbook.md) | M1 部署与回滚手册；里程碑已完成，仍为 `verify_m1_edge.py` 门禁依据 |
+| [`2026-12-02-m1-deployment-audit.md`](runbooks/archive/2026-12-02-m1-deployment-audit.md) | M1 一次性实状核实与勘误；后续手册仅引用其 `setsid`/Clash `DIRECT` 注意事项 |
+
+</details>
+
+## 审计与报告（`reports/`）
+
+| 文档 | 主题 | 状态 |
+|---|---|---|
+| [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 活跃：1 个 P1 阻断项待修复 |

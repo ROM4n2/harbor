@@ -10,8 +10,9 @@ Harbor（个人站点）Monorepo 仓库规则。`CLAUDE.md` 通过 `@AGENTS.md` 
 
 ## 文档规则
 
-- 新文档放 `docs/`，文件名带日期（`*-YYYY-MM-DD.md`），一文档一主题；架构决策记录放 `docs/adr/`。
-- 每次服务器变更（改端口、改解析、装服务）在 `docs/` 追加记录：时间、命令、回执、回滚方式。
+- 新文档按主题归入 `docs/` 子目录：`specs/`（需求与规格）、`adr/`（架构决策，编号递增）、`runbooks/`（部署与运维手册）、`reports/`（审计与报告）；文件名带日期（`*-YYYY-MM-DD.md`），一文档一主题。
+- 过时或被取代的文档移入**所属子目录内的 `archive/`**（如 `docs/specs/archive/`），不设 `docs/archive/` 统一归档层；移动后同步修正门禁脚本与文档内相对链接，并在 `docs/README.md` 索引中标注归档理由。
+- 每次服务器变更（改端口、改解析、装服务）在对应 `runbooks/` 手册追加记录：时间、命令、回执、回滚方式。
 - 关键技术决策汇总至 `README.md` 决策表，不在多个文档里重复表述。
 
 ## Verification

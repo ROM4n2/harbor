@@ -8,7 +8,7 @@
 
 ## 1. 上线前核查与镜像留底（VPS1 本机）
 
-1. **确认本机代理客户端直连规则**：确保本机 Clash 已配置 `IP-CIDR,<VPS1_IP>/32,DIRECT`（防止重启 `harbor-web` 443 入口时 SSH 断连，详见 [M1 部署复盘](2026-12-02-m1-deployment-audit.md)）。
+1. **确认本机代理客户端直连规则**：确保本机 Clash 已配置 `IP-CIDR,<VPS1_IP>/32,DIRECT`（防止重启 `harbor-web` 443 入口时 SSH 断连，详见 [M1 部署复盘](archive/2026-12-02-m1-deployment-audit.md)）。
 2. **核查磁盘、容器状态并备份现网 `harbor-web` 镜像标签（用于 30 秒回滚）**：
 
 ```bash

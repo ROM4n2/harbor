@@ -1,6 +1,6 @@
 # Harbor M2.5 轻量生产化运维手册（2026-12-03）
 
-> 本文面向仓库主人本人在 VPS1（2C4G Ubuntu）落地 M2.5 轻量生产化护栏（对应 [ADR-0002](adr/0002-harbor-post-m2-evolution.md) 维度 E）：定时备份与新鲜度校验、月度恢复烟测、外部拨测告警、`fail2ban` / `unattended-upgrades` 基础加固，以及本机 Clash `DIRECT` 规则。所有真实凭据、Webhook URL 与服务器 IP 严禁入库。
+> 本文面向仓库主人本人在 VPS1（2C4G Ubuntu）落地 M2.5 轻量生产化护栏（对应 [ADR-0002](../adr/0002-harbor-post-m2-evolution.md) 维度 E）：定时备份与新鲜度校验、月度恢复烟测、外部拨测告警、`fail2ban` / `unattended-upgrades` 基础加固，以及本机 Clash `DIRECT` 规则。所有真实凭据、Webhook URL 与服务器 IP 严禁入库。
 
 ---
 
@@ -60,7 +60,7 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 
 ## 5. 本机 Clash `DIRECT` 规则与 `setsid` 重建纪律
 
-- 遵循 [M1 部署复盘](2026-12-02-m1-deployment-audit.md)：
+- 遵循 [M1 部署复盘](archive/2026-12-02-m1-deployment-audit.md)：
   1. 本机代理客户端必须为 VPS1 公网 IP（以及管理端口）配置 `IP-CIDR,<VPS1_IP>/32,DIRECT` 规则，避免 SSH 流量经 443 自建代理回环；
   2. VPS1 上凡重建或重启 `harbor-web`（触碰 443 `stream` 入口）的命令，一律通过 `setsid bash ... >/root/harbor-up.log 2>&1 < /dev/null &` 脱离当前 SSH 会话执行。
 
@@ -76,7 +76,7 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 | 2026-12-04 12:44 | 外部拨测（UptimeRobot / Better Stack） | 外部 SaaS 面板配置（端点见 §3） | **UNKNOWN**：服务器侧未观察到任何监控 UA（UptimeRobot/BetterStack/Pingdom 命中 0），需主人在外部面板确认/新建；四端点在 §3/§4 均实测 200 | 删除外部监控项 |
 | — | `unattended-upgrades` | （未在本次显式清单，保持原状） | 当前 `masked` / `APT::Periodic::Unattended-Upgrade "0"`；建议主人择机按 §4 启用 security-only（`Automatic-Reboot false`） | 维持现状 |
 
-> 备注：`fail2ban` 的 `ignoreip` 显式包含 `<VPS1_IP>`（VPS1 自身公网 IP）——因管理 SSH 经本机 Clash 以该公网 IP 回环承载（见 [M1 复盘](2026-12-02-m1-deployment-audit.md) §7），不排除会误封管理通道。
+> 备注：`fail2ban` 的 `ignoreip` 显式包含 `<VPS1_IP>`（VPS1 自身公网 IP）——因管理 SSH 经本机 Clash 以该公网 IP 回环承载（见 [M1 复盘](archive/2026-12-02-m1-deployment-audit.md) §7），不排除会误封管理通道。
 >
 > 备份为**本地**快照（`/var/backups/harbor`，保留 14 天）；未配置 `HARBOR_RCLONE_REMOTE`，故 `offsite_synced=false`，异地容灾仍待主人接入 rclone 远端。
 
@@ -113,4 +113,4 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 | 16:28 | fail2ban 扩展 | 3 jail：sshd / recidive(1w/1d/3) / nginx-limit-req(1h/1m/20)；nginx-limit-req 过滤器对 error.log 匹配 37/37 | 删除 /etc/fail2ban/jail.d/harbor.local + reload |
 | 16:28 | logrotate | /etc/logrotate.d/harbor-nginx：daily×14 + nginx -s reopen（dry-run OK） | 删除该文件 |
 
-> 限速复测：300 并发 → 263×200 / 37×429。fail2ban nginx jail 对 127.0.0.1/8 与 104.233.151.146（本机 Clash 出口）按 ignoreip 不计数，仅对外部真实 IP 生效。
+> 限速复测：300 并发 → 263×200 / 37×429。fail2ban nginx jail 对 127.0.0.1/8 与 `<VPS1_IP>`（本机 Clash 出口）按 ignoreip 不计数，仅对外部真实 IP 生效。

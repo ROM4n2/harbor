@@ -1,7 +1,7 @@
 # Harbor M2 部署与验收手册（2026-12-02）
 
 > 本文面向仓库主人本人在 VPS1 上执行 M2（Go + PostgreSQL + Redis + `space.` 共创工作台 + `X-Accel-Redirect` 私密隔离 + 备份/恢复）上线与回滚。
-> 所有凭据仅写入服务器本地 `deploy/compose/.env`（不入库）。动 443 重建 `harbor-web` 时注意 `docs/2026-12-02-m1-deployment-audit.md` §7.3 的 `setsid` 规则（避免 Clash 经 443 回环断连 SSH）。
+> 所有凭据仅写入服务器本地 `deploy/compose/.env`（不入库）。动 443 重建 `harbor-web` 时注意 `docs/runbooks/archive/2026-12-02-m1-deployment-audit.md` §7.3 的 `setsid` 规则（避免 Clash 经 443 回环断连 SSH）。
 
 ---
 

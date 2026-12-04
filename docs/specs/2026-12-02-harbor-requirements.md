@@ -57,8 +57,8 @@
 | 项 | 内容 | 来源 |
 |---|---|---|
 | 域名 | `xn--my-qc1d4t.world`，阿里云注册，云解析尚未添加记录 | 用户既有文档 |
-| VPS 1 | `104.233.151.146`，RAKsmart 硅谷 CN2 GIA，Ubuntu，长期在线 | 用户既有文档 |
-| VPS 2 | `20.48.93.105`，Azure 日本，按预算开关机，关机保留磁盘 | 用户既有文档 |
+| VPS 1 | `<VPS1_IP>`，RAKsmart 硅谷 CN2 GIA，Ubuntu，长期在线 | 用户既有文档 |
+| VPS 2 | `<VPS2_IP>`，Azure 日本，按预算开关机，关机保留磁盘 | 用户既有文档 |
 | 端口现状 | VPS1 的 **443 已被自建 anytls 代理占用** | 用户既有文档 |
 | SSH | VPS1 端口 32276，当前为密码登录 | 用户既有文档 |
 | 代理 | ClashVerge：自建 anytls（RAKsmart-CN2 / Azure-JP）+ 备用机场 | 用户既有文档 |

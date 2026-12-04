@@ -4,10 +4,12 @@
 
 状态：**M2 已实现**——静态求职门面（主域）、公开设计作品集（`art.` 动态接入 + 静态回退）、伴侣共创工作台（`space.` 白名单登录、三步 WebP 上传与公开/私密分区）、Go + PostgreSQL + Redis 后端与 Nginx `X-Accel-Redirect` 全栈编排。
 
-- 需求陈述与交接：[`docs/2026-12-02-harbor-requirements.md`](docs/2026-12-02-harbor-requirements.md)
+- 文档索引：[`docs/README.md`](docs/README.md)
+- 需求陈述与交接：[`docs/specs/2026-12-02-harbor-requirements.md`](docs/specs/2026-12-02-harbor-requirements.md)
 - 系统设计规格书：[`docs/specs/2026-12-02-harbor-design.md`](docs/specs/2026-12-02-harbor-design.md)
 - 架构决策记录：[`docs/adr/0001-harbor-architecture.md`](docs/adr/0001-harbor-architecture.md)、[`docs/adr/0002-harbor-post-m2-evolution.md`](docs/adr/0002-harbor-post-m2-evolution.md)
-- M2 部署与验收手册：[`docs/2026-12-02-m2-deployment-runbook.md`](docs/2026-12-02-m2-deployment-runbook.md)
+- M2 部署与验收手册：[`docs/runbooks/2026-12-02-m2-deployment-runbook.md`](docs/runbooks/2026-12-02-m2-deployment-runbook.md)
+- 全栈安全审计：[`docs/reports/2026-12-04-harbor-security-audit.md`](docs/reports/2026-12-04-harbor-security-audit.md)
 - 仓库规则：[`AGENTS.md`](AGENTS.md)
 
 ## 决策表（ADR-0001 / ADR-0002）
@@ -23,7 +25,7 @@
 ## 目录
 
 ```text
-docs/     需求、设计规格书 (specs/)、架构决策 (adr/) 与部署运维手册
+docs/     文档索引、需求与规格 (specs/)、架构决策 (adr/)、部署运维 (runbooks/) 与审计报告 (reports/)；过时文档进各自子目录的 archive/
 web/      React + TS + Vite + Tailwind 前端（MPA 多子域入口）
 server/   Go + Gin + sqlc + pgx + go-redis 后端与 SQL 迁移
 deploy/   Nginx stream/http 模板、Dockerfile.web/api、Docker Compose 与 .env.example

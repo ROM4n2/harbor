@@ -2,8 +2,8 @@
 
 > **状态**：待仓库主人评审批准（M3 HITL 审批门禁；批准后进入 M4 视觉代码落地）
 > **锁定视觉世界**：`clay-ceramics-fracture-glaze-river-shelf`（**窑棚钴蓝流釉 · Cobalt Glaze River**，经 Impeccable 流程由用户直接选定，种子引索 `seed:de4d6261e39f6186`）
-> **上游真相源**：[`PRODUCT.md`](../../PRODUCT.md)、[`DESIGN.md`](../../DESIGN.md)、[`docs/adr/0002-harbor-post-m2-evolution.md`](../adr/0002-harbor-post-m2-evolution.md)
-> **项目技能挂载**：[`.agents/skills/harbor-ui-design/SKILL.md`](../../.agents/skills/harbor-ui-design/SKILL.md)
+> **上游真相源**：[`PRODUCT.md`](../../../PRODUCT.md)、[`DESIGN.md`](../../../DESIGN.md)、[`docs/adr/0002-harbor-post-m2-evolution.md`](../../adr/0002-harbor-post-m2-evolution.md)
+> **项目技能挂载**：[`.agents/skills/harbor-ui-design/SKILL.md`](../../../.agents/skills/harbor-ui-design/SKILL.md)
 
 ---
 
