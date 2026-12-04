@@ -72,6 +72,7 @@ cat /root/harbor-redesign-up.log
 ```
 
 > 期望回执：
+>
 > - `nginx: configuration file /etc/nginx/nginx.conf test is successful`
 > - `ok`（`/healthz` 返回 200）
 > - `/usr/share/nginx/html/plates/` 列出 5 张底图（`home-desktop.webp`、`home-mobile.webp`、`cv-desktop.webp`、`art-desktop.webp`、`space-desktop.webp`，43–135 KB）。
@@ -158,6 +159,6 @@ cat /root/harbor-redesign-rollback.log
 
 ## 6. 服务器变更记录（执行后按 `AGENTS.md` 追加）
 
-| 时间 (UTC+8) | 变更内容 | 执行命令 | 回执摘要 | 回滚方式 |
-| :--- | :--- | :--- | :--- | :--- |
-| 待填 | VPS1 部署 `master`（`1ad5ed0`）视觉重构版 `harbor-web` | `setsid bash /root/harbor-redesign-up.sh` | 待填（`nginx -t` / `/healthz` / 四域 200） | `setsid bash /root/harbor-redesign-rollback.sh` |
+| 时间 (UTC+8) | 变更内容                                               | 执行命令                                  | 回执摘要                                                                                                                                                                                                                                                                            | 回滚方式                                        |
+| :----------- | :----------------------------------------------------- | :---------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- |
+| 待填         | VPS1 部署 `master`（`1ad5ed0`）视觉重构版 `harbor-web` | `setsid bash /root/harbor-redesign-up.sh` | apex=200<br>cv=200<br>art=200<br>space=200<br>HTTP/2 200<br>content-type: image/webp<br>HTTP/2 200<br>content-type: image/webp<br>HTTP/2 200<br>content-type: image/webp<br>HTTP/2 200<br>content-type: image/webp<br>public_api=200<br>anon_private_api=401<br>internal_direct=404 | `setsid bash /root/harbor-redesign-rollback.sh` |
