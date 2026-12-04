@@ -1,9 +1,43 @@
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
+import { TransitionLink } from '@/shared/stage/TransitionContext';
 import { HARBOR_URLS } from '@/shared/stage/geometry';
 
 export type HarborRouteKey = 'home' | 'cv' | 'art' | 'space';
+
+function formatLocalTime(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  const ss = String(date.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+function LiveTelemetryClock({ neutral }: { neutral: boolean }) {
+  const [timeText, setTimeText] = useState<string>(() => formatLocalTime(new Date()));
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setTimeText(formatLocalTime(new Date()));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <span
+      data-live-clock="true"
+      className="hidden shrink-0 items-center gap-1.5 font-mono text-[11px] font-medium tracking-[0.08em] text-pure-mat/80 lg:inline-flex"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'harbor-beacon inline-block h-1.5 w-1.5 rounded-none',
+          neutral ? 'bg-pure-mat' : 'bg-cobalt-run ring-1 ring-pure-mat/80',
+        )}
+      />
+      <span>{timeText}</span>
+    </span>
+  );
+}
 
 interface HarborTopBarProps {
   coordinate?: string;
@@ -78,24 +112,36 @@ export function HarborTopBar({
       <div className="flex items-center justify-between gap-3 sm:gap-5">
         <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
           {useApexRouter ? (
-            <Link to="/" className={brandClasses} aria-label="HARBOR 首页">
+            <TransitionLink
+              to="/"
+              targetSurface="home"
+              className={brandClasses}
+              aria-label="HARBOR 首页"
+            >
               HARBOR
-            </Link>
+            </TransitionLink>
           ) : (
-            <a href={HARBOR_URLS.apex} className={brandClasses} aria-label="HARBOR 首页">
+            <TransitionLink
+              href={HARBOR_URLS.apex}
+              targetSurface="home"
+              className={brandClasses}
+              aria-label="HARBOR 首页"
+            >
               HARBOR
-            </a>
+            </TransitionLink>
           )}
 
-          {coordinate && (
+          {coordinate ? (
             <div className="hidden min-w-0 flex-1 items-center gap-3 md:flex">
               <span className="shrink-0 font-mono text-xs font-medium tracking-[0.08em] text-pure-mat/90">
                 {coordinate}
               </span>
-              <span
-                aria-hidden="true"
-                className="h-px flex-1 bg-pure-mat/45"
-              />
+              <span aria-hidden="true" className="h-px flex-1 bg-pure-mat/45" />
+              <LiveTelemetryClock neutral={isNeutral} />
+            </div>
+          ) : (
+            <div className="hidden items-center md:flex">
+              <LiveTelemetryClock neutral={isNeutral} />
             </div>
           )}
         </div>
@@ -105,8 +151,10 @@ export function HarborTopBar({
 
           <nav aria-label="主域导航" className="flex shrink-0 items-center gap-1.5">
             {useApexRouter ? (
-              <Link
+              <TransitionLink
                 to="/cv"
+                targetSurface="cv"
+                lensOrigin="52% 33%"
                 aria-current={activeRoute === 'cv' ? 'page' : undefined}
                 onMouseEnter={() => onBerthFocus?.('cv')}
                 onMouseLeave={() => onBerthFocus?.(null)}
@@ -116,19 +164,22 @@ export function HarborTopBar({
               >
                 <span className="font-mono text-[10px] opacity-80">01</span>
                 <span>CV</span>
-              </Link>
+              </TransitionLink>
             ) : (
-              <a
+              <TransitionLink
                 href={HARBOR_URLS.cv}
+                targetSurface="cv"
                 className={cvTileClass}
               >
                 <span className="font-mono text-[10px] opacity-80">01</span>
                 <span>CV</span>
-              </a>
+              </TransitionLink>
             )}
 
-            <a
+            <TransitionLink
               href={HARBOR_URLS.art}
+              targetSurface="art"
+              lensOrigin="54% 64%"
               aria-current={activeRoute === 'art' ? 'page' : undefined}
               onMouseEnter={() => onBerthFocus?.('art')}
               onMouseLeave={() => onBerthFocus?.(null)}
@@ -138,16 +189,17 @@ export function HarborTopBar({
             >
               <span className="font-mono text-[10px] opacity-80">02</span>
               <span>ART.</span>
-            </a>
+            </TransitionLink>
 
             {showSpaceLink && (
-              <a
+              <TransitionLink
                 href={HARBOR_URLS.space}
+                targetSurface="space"
                 aria-current={activeRoute === 'space' ? 'page' : undefined}
                 className={spaceTileClass}
               >
                 SPACE.
-              </a>
+              </TransitionLink>
             )}
           </nav>
         </div>
