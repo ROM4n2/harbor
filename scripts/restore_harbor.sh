@@ -102,7 +102,11 @@ docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-post
   < "${BACKUP_DIR}/harbor.pgdump"
 
 echo "[INFO] Prechecking media archive entries for path traversal..."
-if tar -tzf "${BACKUP_DIR}/media.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+if ! archive_entries="$(tar -tzf "${BACKUP_DIR}/media.tar.gz")"; then
+  echo "[FAIL] Cannot list media archive entries" >&2
+  exit 2
+fi
+if awk '/^\// || /(^|\/)\.\.(\/|$)/ { found = 1 } END { exit found ? 0 : 1 }' <<< "${archive_entries}"; then
   echo "[FAIL] Refusing media archive with absolute or parent-traversing entries" >&2
   exit 2
 fi
