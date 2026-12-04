@@ -12,6 +12,13 @@ credentials.json
 
 # Local workflow state & build artifacts
 .dfs/
+harbor-redesign-pack/
+.agents/skills/impeccable/
+.impeccable/config.local.json
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/reference/
 node_modules/
 web/dist/
 .pytest_cache/

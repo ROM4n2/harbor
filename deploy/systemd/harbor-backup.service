@@ -1,0 +1,10 @@
+[Unit]
+Description=Harbor nightly PostgreSQL and media backup with freshness verification
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/harbor
+EnvironmentFile=-/srv/harbor/deploy/compose/.env
+ExecStart=/bin/bash -lc 'bash scripts/backup_harbor.sh && python3 scripts/verify_backup_freshness.py --max-age-hours 26'

@@ -1,4 +1,4 @@
-import type { Profile } from '../types/content';
+import type { Profile } from '@/shared/types/content';
 
 export const profile: Profile = {
   name: 'Haoyu · 工程师作品集',

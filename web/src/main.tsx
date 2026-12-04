@@ -1,10 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { PortfolioApp } from './pages/PortfolioApp';
-import './styles/index.css';
+import { ApexApp } from '@/apps/ApexApp';
+import '@/styles/index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PortfolioApp />
+    <ApexApp />
   </StrictMode>,
 );

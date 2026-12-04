@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T01:30:00+08:00",
+  "title": "Design System: Harbor · Architectural Plate System",
+  "seededFrom": {
+    "worldId": "harbor-architectural-plate-0px",
+    "seedRef": "docs/specs/2026-12-03-harbor-redesign-spec.md"
+  },
+  "extensions": {
+    "colorMeta": {
+      "cobalt-run": { "role": "primary", "displayName": "Cobalt Run", "canonical": "#1E3FAE" },
+      "glassy-sapphire": { "role": "primary", "displayName": "Glassy Sapphire", "canonical": "#0B1E4D" },
+      "gallery-void": { "role": "neutral", "displayName": "Gallery Void", "canonical": "#0E0E10" },
+      "lightbox-bg": { "role": "neutral", "displayName": "Lightbox Neutral", "canonical": "#121212" },
+      "concrete-base": { "role": "neutral", "displayName": "Concrete Base", "canonical": "#1A1A1A" },
+      "pure-mat": { "role": "neutral", "displayName": "Pure Archival Mat", "canonical": "#FFFFFF" },
+      "ink-black": { "role": "neutral", "displayName": "Ink Black", "canonical": "#0A0A0C" },
+      "shelf": { "role": "neutral", "displayName": "Resume Shelf", "canonical": "#F2F1EC" },
+      "ceramic-paper": { "role": "neutral", "displayName": "Resume Paper", "canonical": "#FAF9F6" }
+    },
+    "motion": [
+      { "name": "ease-kiln", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "150ms micro-interactions and button/berth state swaps." },
+      { "name": "ease-stage", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "240ms spotlight dimming, SVG polyline callouts, and 0-deg drawers." },
+      { "name": "reduced-motion", "value": "0ms instant swap under prefers-reduced-motion: reduce", "purpose": "Disables parallax, water ruler cursor, print tilt, and animations." }
+    ]
+  },
+  "narrative": {
+    "northStar": "Architectural Plate + Zero-WebGL Perspective Stage",
+    "overview": "Harbor renders all four isolated routes onto clean photographic WebP plates with synchronized ViewportStage coordinates, 4-point CSS matrix3d perspective screens on /, /cv, and art., 0-deg flat zones on space., strict 0px sharp corners, zero blue cast on art., and zero mock artwork fallback."
+  }
+}
