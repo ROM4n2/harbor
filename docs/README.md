@@ -52,3 +52,4 @@
 | 文档 | 主题 | 状态 |
 |---|---|---|
 | [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 已闭环：P1/P3 修复于 #6，P2 修复于 #7 |
+| [`2026-12-04-p2-hardening-incident-review.md`](reports/2026-12-04-p2-hardening-incident-review.md) | P2 加固上线中断事故复盘（5 个运行时前提阻塞） | 已闭环：镜像 smoke + 宿主前置体检已落地 |
