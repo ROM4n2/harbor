@@ -79,3 +79,27 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 > 备注：`fail2ban` 的 `ignoreip` 显式包含 `<VPS1_IP>`（VPS1 自身公网 IP）——因管理 SSH 经本机 Clash 以该公网 IP 回环承载（见 [M1 复盘](2026-12-02-m1-deployment-audit.md) §7），不排除会误封管理通道。
 >
 > 备份为**本地**快照（`/var/backups/harbor`，保留 14 天）；未配置 `HARBOR_RCLONE_REMOTE`，故 `offsite_synced=false`，异地容灾仍待主人接入 rclone 远端。
+
+## 7. 主机与边缘加固记录（2026-12-04 下午）
+
+| 时间 (UTC+8) | 变更 | 回执要点 | 回滚 |
+| :----------- | :--- | :------- | :--- |
+| ~13:38 | 全量补丁 + 重启内核 | apt 安全更新=0；重启后 uname -r=5.15.0-204、reboot-required=NO | 快照/备份 |
+| ~13:52 | 启用 security-only 自动更新 | APT::Periodic::Unattended-Upgrade "1"；Allowed origins 仅 jammy-security/ESM；apt-daily*.timer enabled | 还原 20auto-upgrades / 50unattended-upgrades |
+| 14:01 | SSH 改仅密钥（root prohibit-password、MaxAuthTries 3） | sshd -T = passwordauthentication no；密码尝试 Permission denied (publickey)；key 登录 OK | 恢复 /root/sshd-config-backup-* 后 reload |
+| 14:05 | 中和 sshd 冲突源 | 57-*.conf / allow_root.conf / 主配置 PermitRootLogin 均改；残留 active yes=NONE | 同上备份 |
+| 14:05 | 启用 ufw | Status: active；默认 deny incoming；仅放行 32276/80/443(v4+v6) | ufw disable |
+| 14:06 | .env 收权 | -rw------- (600) | 不建议放宽 |
+| 14:10 | nginx 增加 CSP + Permissions-Policy | 四域响应头含 CSP；React 正常挂载、底图/作品图加载正常 | 恢复 /root/nginx-template-bak-* 并重生成+reload |
+
+> 发现：deploy/nginx/stream.conf.template 未启用 proxy_protocol，http 层 $remote_addr 恒为 127.0.0.1，因此按 IP 的 nginx 限速与真实 IP 审计暂不可用。登录暴力破解已由应用层 Redis 限流（默认 5 次/15 分钟）兜底；后续如需 nginx 级限流，应先打通 stream→http 的 proxy_protocol + real_ip。
+
+## 8. 边缘真实 IP 与限速（2026-12-04）
+
+| 时间 (UTC+8) | 变更 | 回执要点 | 回滚 |
+| :----------- | :--- | :------- | :--- |
+| 16:07 | stream 启用 PROXY protocol + anytls 剥离器 | 443 统一 proxy_protocol on；HTTP `8444 ssl proxy_protocol` + real_ip_header；anytls 经 `127.0.0.1:8445 proxy_protocol` 剥离后转 8443。HTTP 200；`openssl s_client -servername www.bing.com` 经 443 握手正常 | 恢复 /root/nginx-pp-bak-* + 重生成/reload |
+| 16:08 | 真实 IP 验证 | 外部请求 access log 由 `127.0.0.1` 变为真实出口 IP | 同上 |
+| 16:11 | nginx 限速 | `harbor_api` 20r/s burst 40（art `/api/v1/public/`、space `/api/`）；`harbor_login` 12r/m burst 5；`/api/v1/media/` 排除；`limit_req_status 429`。并发 300 → 266×200/34×429；media 120 → 全 401 无 429 | 恢复 /root/nginx-rl-bak-* + reload |
+
+> sing-box 1.14.5 入站不支持 PROXY 头，故用 nginx stream 8445 作为「接收 PROXY、转发原始负载」的剥离器，避免影响 anytls（含 SSH 通道）。
