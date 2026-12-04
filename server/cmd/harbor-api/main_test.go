@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,5 +53,40 @@ func TestRunServeSetsGinReleaseMode(t *testing.T) {
 	}
 	if got := gin.Mode(); got != gin.ReleaseMode {
 		t.Fatalf("gin.Mode() = %q, want %q", got, gin.ReleaseMode)
+	}
+}
+
+func seedEnvLookup() config.LookupFunc {
+	env := map[string]string{
+		"HARBOR_DATABASE_URL":  "postgres://harbor:seed-password@127.0.0.1:1/harbor?connect_timeout=1&sslmode=disable",
+		"HARBOR_SEED_USERNAME": "owner",
+		"HARBOR_SEED_ROLE":     "owner",
+		"HARBOR_SEED_PASSWORD": "seed-password-123",
+	}
+	return func(key string) (string, bool) {
+		value, ok := env[key]
+		return value, ok
+	}
+}
+
+func TestRunCLI_SeedUserRejectsPasswordFlag(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"seed-user", "-password", "leaked-password"}, seedEnvLookup(), &stdout, &stderr)
+	if err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
+		t.Fatalf("expected -password to be rejected as undefined, got %v", err)
+	}
+}
+
+func TestRunCLI_SeedUserReadsPasswordFromEnvironment(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	err := run([]string{"seed-user"}, seedEnvLookup(), &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected DB connection failure because no database is running in this unit test")
+	}
+	if strings.Contains(err.Error(), "flag") || strings.Contains(err.Error(), "password is required") {
+		t.Fatalf("environment password was not accepted: %v", err)
+	}
+	if !strings.Contains(err.Error(), "upsert whitelist user") {
+		t.Fatalf("expected seed-user to reach the database write, got %v", err)
 	}
 }

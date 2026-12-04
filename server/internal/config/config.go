@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -16,6 +18,38 @@ const (
 	// MinSessionSecretBytes enforces at least 256-bit secret length.
 	MinSessionSecretBytes = 32
 )
+
+var placeholderPrefixes = []string{"replace-with-", "change-me-", "example-", "placeholder-"}
+
+func isPlaceholderSecret(value string) bool {
+	lowered := strings.ToLower(strings.TrimSpace(value))
+	for _, prefix := range placeholderPrefixes {
+		if strings.HasPrefix(lowered, prefix) {
+			return true
+		}
+	}
+	return strings.HasPrefix(lowered, "<") && strings.HasSuffix(lowered, ">")
+}
+
+func validateDatabaseURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid HARBOR_DATABASE_URL: %w", err)
+	}
+	params := parsed.Query()
+	if mode := strings.ToLower(strings.TrimSpace(params.Get("sslmode"))); mode != "verify-full" {
+		return fmt.Errorf("HARBOR_DATABASE_URL must use sslmode=verify-full, got %q", mode)
+	}
+	if strings.TrimSpace(params.Get("sslrootcert")) == "" {
+		return errors.New("HARBOR_DATABASE_URL must specify sslrootcert for certificate verification")
+	}
+	if parsed.User != nil {
+		if password, ok := parsed.User.Password(); ok && isPlaceholderSecret(password) {
+			return errors.New("HARBOR_DATABASE_URL contains a placeholder database password")
+		}
+	}
+	return nil
+}
 
 // Config holds validated runtime settings for harbor-api.
 type Config struct {
@@ -59,6 +93,12 @@ func LoadFromEnv(lookup LookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	if err := validateDatabaseURL(dbURL); err != nil {
+		return Config{}, err
+	}
+	if dbPassword, ok := lookup("HARBOR_POSTGRES_PASSWORD"); ok && isPlaceholderSecret(dbPassword) {
+		return Config{}, errors.New("HARBOR_POSTGRES_PASSWORD must be replaced with a real secret")
+	}
 	redisAddr, err := requireNonEmpty(lookup, "HARBOR_REDIS_ADDR")
 	if err != nil {
 		return Config{}, err
@@ -69,6 +109,9 @@ func LoadFromEnv(lookup LookupFunc) (Config, error) {
 	}
 	if len(sessionSecret) < MinSessionSecretBytes {
 		return Config{}, fmt.Errorf("HARBOR_SESSION_SECRET must be at least %d bytes", MinSessionSecretBytes)
+	}
+	if isPlaceholderSecret(sessionSecret) {
+		return Config{}, errors.New("HARBOR_SESSION_SECRET must be replaced with a real secret")
 	}
 	cookieDomain, err := requireNonEmpty(lookup, "HARBOR_COOKIE_DOMAIN")
 	if err != nil {
