@@ -1,0 +1,30 @@
+title = "Harbor Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "Aliyun RAM AccessKey ID"
+regex = '''\bLTAI[A-Za-z0-9]{16,22}\b'''
+keywords = ["ltai"]
+
+[allowlist]
+description = "Allowlist explicit example templates, test fixtures, and hook regex literals"
+paths = [
+  '''^\.env\.example$''',
+  '''^deploy/compose/\.env\.example$''',
+  '''^deploy/k8s/base/secret\.example\.yaml$''',
+  '''^scripts/verify_.*\.py$''',
+  '''^server/.*_test\.go$''',
+  '''^web/.*\.test\.tsx?$''',
+]
+regexes = [
+  '''replace-with-[a-z0-9-]+''',
+  '''change-me-[a-z0-9-]+''',
+  '''harbor-ci-test-password''',
+  '''<ALIYUN_AK_ID>''',
+  '''<ALIYUN_AK_SECRET>''',
+  '''-----BEGIN \[A-Z0-9 \]\*PRIVATE KEY-----''',
+  '''-----BEGIN \[A-Z \]\*PRIVATE KEY-----''',
+]

@@ -195,6 +195,10 @@ if [ -f "scripts/check_repo_structure.py" ] && \
     launch structure "$PY_BIN" -B scripts/check_repo_structure.py
 fi
 
+if command -v gitleaks >/dev/null 2>&1; then
+    launch gitleaks gitleaks protect --staged --redact --config .gitleaks.toml
+fi
+
 FAILED=0
 for i in "${!PIDS[@]}"; do
     if ! wait "${PIDS[$i]}"; then
