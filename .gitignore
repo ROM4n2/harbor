@@ -9,6 +9,7 @@ config.local.yaml
 *.key
 *.local.json
 credentials.json
+docs/runbooks/*.local.md
 
 # Local workflow state & build artifacts
 .dfs/

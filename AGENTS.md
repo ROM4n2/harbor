@@ -7,6 +7,7 @@ Harbor（个人站点）Monorepo 仓库规则。`CLAUDE.md` 通过 `@AGENTS.md` 
 - Monorepo 结构：`docs/`（文档与 ADR）、`web/`（前端 MPA：`index`/`art`/`space`）、`server/`（Go + Gin + `pgx/v5` + `sqlc` + Redis）、`deploy/`（Nginx / Compose / k8s 模板）、`scripts/`（门禁、边缘校验与备份脚本）。
 - **严禁入库**：任何密码、私钥、TLS 证书、Clash 订阅文件、服务器凭据或真实生产 `.env`（仅允许 `.env.example` 占位模板）。
 - 服务器、DNS、证书、数据库等执行操作由仓库主人本人完成；本仓不包含远程部署自动化。
+- 本机可直连两台 VPS（`ssh vps1` / `ssh vps2`，别名在用户家目录 `~/.ssh/config`）；连接信息与验收记录见 `docs/runbooks/vps-inventory.local.md`（已 gitignore，不入库）。agent 执行**变更类**远程操作前须经仓库主人确认。
 
 ## 文档规则
 
