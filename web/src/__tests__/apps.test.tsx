@@ -277,7 +277,8 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
         '[data-mobile-art-wall="true"]',
       ) as HTMLDivElement;
       expect(mobileWall).not.toBeNull();
-      expect(mobileWall.style.scrollSnapType).toBe('y proximity');
+      // jsdom 31 CSSOM omits default 'proximity' strictness in canonical scroll-snap-type serialization
+      expect(mobileWall.style.scrollSnapType).toBe('y');
       expect(populatedRender.container.querySelector('[data-stage-plane="true"]')).toBeNull();
 
       const categoryBar = populatedRender.container.querySelector(
@@ -398,7 +399,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       });
 
       const camera = desktopRender.container.querySelector('[data-art-camera="true"]') as HTMLDivElement;
-      expect(camera.style.transform).toBe('scale(1.24) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1.24) translateZ(0px)');
       const dialog = screen.getByRole('dialog');
       expect(dialog.getAttribute('data-focus-phase')).toBe('open');
       // 0-deg focused lightbox frame & image must be 100% filter-free lossless
@@ -409,11 +410,11 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
       ).toBe('1');
 
-      // Exit via Esc: frame & caption fade out in 200ms, camera returns to scale(1) translateZ(0), unmounts at 260ms
+      // Exit via Esc: frame & caption fade out in 200ms, camera returns to scale(1) translateZ(0px), unmounts at 260ms
       fireEvent.keyDown(window, { key: 'Escape' });
-      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1) translateZ(0px)');
       expect(dialog.getAttribute('data-focus-phase')).toBe('exiting');
-      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0px)');
       expect(focusFrame.style.opacity).toBe('0');
       expect(
         (dialog.querySelector('[data-focus-caption="true"]') as HTMLElement).style.opacity,
@@ -450,7 +451,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       const reducedCamera = reducedRender.container.querySelector(
         '[data-art-camera="true"]',
       ) as HTMLDivElement;
-      expect(reducedCamera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(reducedCamera.style.transform).toBe('scale(1) translateZ(0px)');
       await act(async () => {
         vi.advanceTimersByTime(140);
       });
@@ -512,7 +513,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       const slot3 = container.querySelector('button[data-wall-slot="slot_03"]') as HTMLButtonElement;
 
       // Idle: permanent GPU layer + always-mounted zero-blur opacity dimmer
-      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1) translateZ(0px)');
       expect(camera.style.willChange).toBe('transform');
       expect(camera.style.filter).toBe('');
       expect(dimmer).not.toBeNull();
@@ -527,17 +528,17 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       const focusFrame = dialog.querySelector('[data-focus-stage-frame="true"]') as HTMLElement;
       const caption = dialog.querySelector('[data-focus-caption="true"]') as HTMLElement;
       expect(focusFrame.style.transformOrigin).toBe('center center');
-      expect(focusFrame.style.transform).toBe('scale(0.95) translateZ(0)');
+      expect(focusFrame.style.transform).toBe('scale(0.95) translateZ(0px)');
       expect(focusFrame.style.opacity).toBe('0');
 
       // Flush double-rAF -> staggered reveal starts (frame 60ms delay, caption 120ms delay)
       await act(async () => {
         vi.advanceTimersByTime(40);
       });
-      expect(camera.style.transform).toBe('scale(1.24) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1.24) translateZ(0px)');
       expect(camera.style.transition).toContain('340ms');
       expect(dimmer.style.opacity).toBe('0.88');
-      expect(focusFrame.style.transform).toBe('scale(1) translateZ(0)');
+      expect(focusFrame.style.transform).toBe('scale(1) translateZ(0px)');
       expect(focusFrame.style.opacity).toBe('1');
       expect(focusFrame.style.transition).toContain('60ms');
       expect(caption.style.opacity).toBe('1');
@@ -561,13 +562,13 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
 
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(camera.style.transformOrigin).toBe(lockedOrigin);
-      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1) translateZ(0px)');
       expect(camera.style.transition).toContain('260ms');
       expect(dimmer.style.opacity).toBe('0');
-      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(focusFrame.style.transform).toBe('scale(0.96) translateZ(0px)');
       expect(focusFrame.style.opacity).toBe('0');
       expect(focusFrame.style.transition).toContain('200ms');
-      expect(caption.style.transform).toBe('scale(0.96) translateZ(0)');
+      expect(caption.style.transform).toBe('scale(0.96) translateZ(0px)');
       expect(caption.style.opacity).toBe('0');
       expect(caption.style.transition).toContain('200ms');
 
@@ -583,7 +584,7 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
         vi.advanceTimersByTime(50);
       });
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(camera.style.transform).toBe('scale(1) translateZ(0)');
+      expect(camera.style.transform).toBe('scale(1) translateZ(0px)');
       expect(camera.style.willChange).toBe('transform');
       expect(container.querySelectorAll('button[data-wall-slot]').length).toBe(3);
       expect(slot1.style.opacity).not.toBe('0');
