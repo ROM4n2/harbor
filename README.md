@@ -5,6 +5,8 @@
 [![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8.svg)](server/go.mod)
 [![React 19 + TypeScript](https://img.shields.io/badge/Web-React%2019%20%2B%20TS-61DAFB.svg)](web/package.json)
 
+**简体中文** | [English](README.en.md)
+
 个人多用途站点平台（Monorepo）。域名：`xn--my-qc1d4t.world`（输入习惯写作 `my小宇.world`）。
 
 状态：**M2 / Wave 1 已落地**——静态求职门面（主域 `/` 与 `/cv`）、公开设计作品集（`art.` 动态接入）、伴侣共创工作台（`space.` 白名单登录、三步 WebP 上传与公开/私密分区）、Go + PostgreSQL + Redis 后端、Nginx L4 SNI 分流与 `X-Accel-Redirect` 全栈编排，以及零常驻只读运维 MCP（`harbor-mcp`）。
