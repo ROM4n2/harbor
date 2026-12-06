@@ -27,6 +27,7 @@
 | [`0001-harbor-architecture.md`](adr/0001-harbor-architecture.md) | 总体架构、端口复用、技术栈与单机/k8s 边界 | accepted（由 ADR-0002 修订） |
 | [`0002-harbor-post-m2-evolution.md`](adr/0002-harbor-post-m2-evolution.md) | 后 M2 演进、前端分层、实时选型、轻量生产化与 MCP 边界 | accepted |
 | [`0003-harbor-wave1-co-creation-and-platform.md`](adr/0003-harbor-wave1-co-creation-and-platform.md) | Wave 1 五泳道并行边界、`space.` 共创权限豁免与只读 MCP 形态 | accepted |
+| [`0004-public-repository-and-license.md`](adr/0004-public-repository-and-license.md) | 仓库公开、Apache-2.0 许可与翻面前置门 | accepted |
 
 索引见 [`adr/README.md`](adr/README.md)。
 
@@ -57,3 +58,4 @@
 |---|---|---|
 | [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 已闭环：P1/P3 修复于 #6，P2 修复于 #7 |
 | [`2026-12-04-p2-hardening-incident-review.md`](reports/2026-12-04-p2-hardening-incident-review.md) | P2 加固上线中断事故复盘（5 个运行时前提阻塞） | 已闭环：镜像 smoke + 宿主前置体检已落地 |
+| [`2026-12-06-harbor-security-defense-research.md`](reports/2026-12-06-harbor-security-defense-research.md) | 开发→运维全链路分层布防调研（21 项采纳 / 6 项试用 / 13 项暂缓） | 已裁决：公开+Apache-2.0（ADR-0004），全量采纳 P0+P1+P2 |
