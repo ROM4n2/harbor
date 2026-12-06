@@ -118,3 +118,9 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 | 16:28 | logrotate | /etc/logrotate.d/harbor-nginx：daily×14 + nginx -s reopen（dry-run OK） | 删除该文件 |
 
 > 限速复测：300 并发 → 263×200 / 37×429。fail2ban nginx jail 对 127.0.0.1/8 与 `<VPS1_IP>`（本机 Clash 出口）按 ignoreip 不计数，仅对外部真实 IP 生效。
+
+## 10. VPS2 外部拨测（Uptime Kuma）部署记录（2026-12-06）
+
+| 时间 (UTC+8) | 变更 | 回执要点 | 回滚 |
+| :----------- | :--- | :------- | :--- |
+| 2026-12-06 22:48 | VPS2（Ubuntu 24.04）安装 `docker.io` + `docker-compose-v2`，部署 `louislam/uptime-kuma:1` 于 `/opt/uptime-kuma/docker-compose.yml`（仅绑定 `127.0.0.1:3001:3001`，`memory: 256M` 上限，`json-file` 轮转 `10m×3`） | 容器 `Up` 且 `http://127.0.0.1:3001/` 返回 HTTP 200；VPS2 实测外网访问 `https://xn--my-qc1d4t.world/`、`/cv`、`https://art.xn--my-qc1d4t.world/api/v1/public/artworks`、`https://space.xn--my-qc1d4t.world/` 均返回 HTTP 200；待主人通过 `ssh -N -L 3001:127.0.0.1:3001 vps2` 访问本机 `http://127.0.0.1:3001` 初始化管理员、配置告警渠道及 4 条监控（含 `/readyz` Push URL 后在 VPS1 启用定时上报） | `cd /opt/uptime-kuma && sudo docker compose down` |

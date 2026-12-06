@@ -79,12 +79,21 @@
    EOF
    sudo chmod 0600 /etc/harbor/mcp.env
    ```
-4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`（保留 `/bin/sh` 以便 OpenSSH 执行 `authorized_keys` `command=`，并锁定口令禁止密码登录）、收缩 `/etc/harbor/mcp.env` 权限并创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
+4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`（保留 `/bin/sh` 以便 OpenSSH 执行 `authorized_keys` `command=`，并以 `usermod -p '*'` 禁用密码登录同时保留公钥认证——勿用 `passwd -l`，否则 Ubuntu `UsePAM` 会将 `!` 视为锁定账号并拒收公钥）、收缩 `/etc/harbor/mcp.env` 权限、配置仅返回容器 IP 的零参数 sudoers 助手机制（避免授予 `harbor-mcp` `docker.sock` 权限），并通过 systemd drop-in 仅对 `latest-status.json`、`snapshot_dir` 遍历位（`0710`）与 `SHA256SUMS` 放行 `root:harbor-mcp`（`harbor.pgdump`/`media.tar.gz` 保持 `0600 root:root`）：
    ```bash
    sudo useradd --system --home-dir /nonexistent --shell /bin/sh harbor-mcp
-   sudo passwd -l harbor-mcp
+   sudo usermod -p '*' harbor-mcp
    sudo chown root:harbor-mcp /etc/harbor /etc/harbor/mcp.env
    sudo chmod 0750 /etc/harbor && sudo chmod 0640 /etc/harbor/mcp.env
+
+   # 零参数 helper：仅读取 harbor-postgres 容器 IP；sudoers 仅放行该单脚本
+   sudo install -m 0755 /dev/stdin /usr/local/sbin/harbor-mcp-pg-ip <<'EOF'
+   #!/usr/bin/env bash
+   set -euo pipefail
+   exec docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' harbor-postgres
+   EOF
+   printf 'harbor-mcp ALL=(root) NOPASSWD: /usr/local/sbin/harbor-mcp-pg-ip\n' | sudo tee /etc/sudoers.d/harbor-mcp >/dev/null
+   sudo chmod 0440 /etc/sudoers.d/harbor-mcp && sudo visudo -cf /etc/sudoers.d/harbor-mcp
 
    cat <<'EOF' | sudo tee /usr/local/bin/harbor-mcp-stdio >/dev/null
    #!/usr/bin/env bash
@@ -92,6 +101,8 @@
    set -a
    source /etc/harbor/mcp.env
    set +a
+   PG_IP="$(sudo -n /usr/local/sbin/harbor-mcp-pg-ip)"
+   export HARBOR_MCP_DATABASE_URL="postgres://harbor_ro:${HARBOR_RO_PASSWORD}@${PG_IP}:5432/${HARBOR_POSTGRES_DB:-harbor}?sslmode=verify-ca&sslrootcert=/opt/harbor/certs/db/ca.crt"
    exec /usr/local/bin/harbor-mcp
    EOF
    sudo chmod 0755 /usr/local/bin/harbor-mcp-stdio
@@ -170,3 +181,4 @@
 | 时间 (UTC+8) | 变更内容 | 执行命令 | 回执摘要 | 回滚方式 |
 | :----------- | :------- | :------- | :------- | :------- |
 | 2026-12-06 19:15 | VPS1 初始化 `harbor_ro`、部署 `/usr/local/bin/harbor-mcp`（11.06 MB 静态二进制）与动态解析 `harbor-postgres` 容器 IP 的 `/usr/local/bin/harbor-mcp-stdio`（`sslmode=verify-ca`），本机配置项目级 `.agents/plugins/harbor-ops-ro/`（仅本机保留、`.gitignore` 排除） | 见 §2–§3（`/etc/harbor/mcp.env` `0600`） | `users.password_hash` 返回 `permission denied`、`DELETE artworks` 返回 `read-only transaction`、`harbor_ro_users` 可读；本机经 `ssh -T vps1` 实测全部 5 只读工具 `exit 0`、`overall_healthy=true`、`age_hours=7.84h`、日志 IP 脱敏生效 | 见 §5 |
+| 2026-12-06 22:46 | VPS1 升级 `/usr/local/bin/harbor-mcp`（含 `[UNTRUSTED-TOOL-OUTPUT]` 前缀）、创建专用低权用户 `harbor-mcp`（`usermod -p '*'`）与独立生产 Ed25519 SSH 密钥（`SHA256:/yUfcSF+kQ0SJRJmD36MJklbVwGha20BTIDbc6KChIA`）、`authorized_keys` `command=` + `sshd_config.d/90-harbor-mcp.conf` `ForceCommand` 锁死、零参数 `harbor-mcp-pg-ip` sudoers 与 `harbor-backup.service.d/10-mcp-ro-metadata.conf` 仅放行元数据 | 见 §3.4–§3.6 | 经 `ssh -T harbor-mcp-vps1` 实测全部 5 工具 `isError=false` 且输出均带 `[UNTRUSTED-TOOL-OUTPUT]\n` 前缀；`ssh harbor-mcp-vps1 "id"` 仅触发 `harbor-mcp-stdio`（无 shell）；`su -s /bin/sh harbor-mcp` 读 `harbor.pgdump` 返回 `Permission denied` | 删除 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf`、`/etc/harbor/mcp-ssh/`、`/etc/sudoers.d/harbor-mcp`、`harbor-backup.service.d/10-mcp-ro-metadata.conf` 并 `systemctl reload ssh` |
