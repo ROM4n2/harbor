@@ -149,3 +149,49 @@ func TestSafeRecovery_PanicMapsTo500Not503(t *testing.T) {
 		t.Fatalf("expected panic root cause in logs, got %s", logBuf.String())
 	}
 }
+
+func TestRequestIDMiddleware_ValidatesWhitelistAndReplacesInvalid(t *testing.T) {
+	r := gin.New()
+	r.Use(RequestIDMiddleware())
+	r.GET("/ping", func(c *gin.Context) {
+		c.String(http.StatusOK, RequestID(c))
+	})
+
+	validIDs := []string{
+		"req-test-123",
+		"A_b.C-9",
+		strings.Repeat("a", 128),
+	}
+	for _, id := range validIDs {
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.Header.Set("X-Request-ID", id)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if got := w.Header().Get("X-Request-ID"); got != id {
+			t.Fatalf("valid X-Request-ID %q was altered to %q", id, got)
+		}
+	}
+
+	invalidIDs := []string{
+		"",
+		"has space",
+		"bad/slash",
+		"<script>alert(1)</script>",
+		"line1\nline2",
+		"quote\"inject",
+		strings.Repeat("a", 129),
+	}
+	for _, id := range invalidIDs {
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.Header.Set("X-Request-ID", id)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		got := w.Header().Get("X-Request-ID")
+		if got == "" || got == id {
+			t.Fatalf("invalid X-Request-ID %q was not replaced with fresh UUID; got %q", id, got)
+		}
+		if len(got) != 36 || strings.Count(got, "-") != 4 {
+			t.Fatalf("expected fresh UUID replacement for %q, got %q", id, got)
+		}
+	}
+}

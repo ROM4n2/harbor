@@ -86,21 +86,46 @@ func ApplyUp(ctx context.Context, pool *pgxpool.Pool) error {
 	return applyMigrations(ctx, pool, migs)
 }
 
+const advisoryLockSQL = `SELECT pg_advisory_xact_lock(742819304112)`
+
 func applyMigrations(ctx context.Context, db txPool, migs []Migration) error {
-	const createTableSQL = `
-CREATE TABLE IF NOT EXISTS schema_migrations (
-	version BIGINT PRIMARY KEY,
-	name TEXT NOT NULL,
-	applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);`
-	if _, err := db.Exec(ctx, createTableSQL); err != nil {
-		return fmt.Errorf("ensure schema_migrations table: %w", err)
+	if err := ensureSchemaMigrationsTable(ctx, db); err != nil {
+		return err
 	}
 
 	for _, mig := range migs {
 		if err := applyOne(ctx, db, mig); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func ensureSchemaMigrationsTable(ctx context.Context, db txPool) error {
+	const createTableSQL = `
+CREATE TABLE IF NOT EXISTS schema_migrations (
+	version BIGINT PRIMARY KEY,
+	name TEXT NOT NULL,
+	applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);`
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin schema_migrations setup: %w", err)
+	}
+	defer func() {
+		rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rollbackCtx)
+	}()
+
+	if _, err := tx.Exec(ctx, advisoryLockSQL); err != nil {
+		return fmt.Errorf("acquire migration advisory lock: %w", err)
+	}
+	if _, err := tx.Exec(ctx, createTableSQL); err != nil {
+		return fmt.Errorf("ensure schema_migrations table: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit schema_migrations setup: %w", err)
 	}
 	return nil
 }
@@ -115,6 +140,10 @@ func applyOne(ctx context.Context, db txPool, mig Migration) error {
 		defer cancel()
 		_ = tx.Rollback(rollbackCtx)
 	}()
+
+	if _, err := tx.Exec(ctx, advisoryLockSQL); err != nil {
+		return fmt.Errorf("acquire migration %06d advisory lock: %w", mig.Version, err)
+	}
 
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, mig.Version).Scan(&exists); err != nil {

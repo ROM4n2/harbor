@@ -66,6 +66,17 @@ func TestSessionStore_LifecycleAndRevokeAll(t *testing.T) {
 	if _, err := store.Get(ctx, s1.ID); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("expected ErrSessionNotFound after revoke, got %v", err)
 	}
+	inSet1, err := rdb.SIsMember(ctx, userSessionsKey(user.ID), s1.ID).Result()
+	if err != nil {
+		t.Fatalf("SIsMember s1: %v", err)
+	}
+	if inSet1 {
+		t.Fatal("expected Revoke to synchronously SRem s1 from harbor:user_sess:<uid>")
+	}
+	inSet2, err := rdb.SIsMember(ctx, userSessionsKey(user.ID), s2.ID).Result()
+	if err != nil || !inSet2 {
+		t.Fatalf("expected s2 to remain in harbor:user_sess:<uid>, got member=%v err=%v", inSet2, err)
+	}
 	if _, err := store.Get(ctx, s2.ID); err != nil {
 		t.Fatalf("expected s2 to remain active, got %v", err)
 	}

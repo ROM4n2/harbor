@@ -90,3 +90,27 @@ func TestRunCLI_SeedUserReadsPasswordFromEnvironment(t *testing.T) {
 		t.Fatalf("expected seed-user to reach the database write, got %v", err)
 	}
 }
+
+func TestBuildPGPoolConfigAndRedisOptions_ExplicitTimeoutsAndLifetimes(t *testing.T) {
+	poolCfg, err := buildPGPoolConfig("postgres://harbor:pass@127.0.0.1:5432/harbor?sslmode=disable")
+	if err != nil {
+		t.Fatalf("buildPGPoolConfig: %v", err)
+	}
+	if poolCfg.MaxConnLifetime != 30*time.Minute {
+		t.Fatalf("MaxConnLifetime = %v, want 30m", poolCfg.MaxConnLifetime)
+	}
+	if poolCfg.MaxConnIdleTime != 5*time.Minute {
+		t.Fatalf("MaxConnIdleTime = %v, want 5m", poolCfg.MaxConnIdleTime)
+	}
+	if poolCfg.HealthCheckPeriod != 1*time.Minute {
+		t.Fatalf("HealthCheckPeriod = %v, want 1m", poolCfg.HealthCheckPeriod)
+	}
+
+	opts := buildRedisOptions("harbor-redis:6379", "secret-pass")
+	if opts.Addr != "harbor-redis:6379" || opts.Password != "secret-pass" {
+		t.Fatalf("unexpected redis addr/password: %+v", opts)
+	}
+	if opts.DialTimeout != 3*time.Second || opts.ReadTimeout != 3*time.Second || opts.WriteTimeout != 3*time.Second {
+		t.Fatalf("redis timeouts = (%v, %v, %v), want (3s, 3s, 3s)", opts.DialTimeout, opts.ReadTimeout, opts.WriteTimeout)
+	}
+}

@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HarborApiError,
+  fetchAuditLogs,
   fetchMe,
   fetchMetaLimits,
   fetchPublicArtworks,
+  fetchSpaceArtworks,
   login,
+  updateArtwork,
   validateUploadFile,
 } from '@/shared/api/harborApi';
 import { createHarborQueryClient } from '@/shared/query/queryClient';
@@ -214,5 +217,129 @@ describe('harborApi client, queryClient, and SSOT limits', () => {
     ]);
     expect(result.items[0].thumbUrl).toBe('');
     expect(result.items[1].thumbUrl).toBe('/media/public/a.webp');
+  });
+
+  it('maps raw author_id to authorId when present and leaves it undefined when absent', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'art-auth-1',
+                author_id: 'user-owner-uuid',
+                title: '共创作品 A',
+                description: '含 author_id',
+                category: '视觉',
+                year: 2026,
+                visibility: 'public',
+                tags: ['共创'],
+                cover_url: '/media/public/a.webp',
+                sort_order: 15,
+              },
+              {
+                id: 'art-auth-2',
+                title: '无作者字段作品',
+                description: '不含 author_id',
+                category: '视觉',
+                year: 2025,
+                visibility: 'private',
+                tags: [],
+                cover_url: '/api/v1/media/m2',
+                sort_order: 0,
+              },
+            ],
+            counts: { public: 1, private: 1, total: 2 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'pub-no-author',
+                title: '公开作品',
+                description: '',
+                category: '装置',
+                year: 2026,
+                visibility: 'public',
+                tags: [],
+                cover_url: '/media/public/pub.webp',
+              },
+            ],
+            total: 1,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const spaceRes = await fetchSpaceArtworks();
+    expect(spaceRes.items[0].authorId).toBe('user-owner-uuid');
+    expect(spaceRes.items[0].sortOrder).toBe(15);
+    expect(spaceRes.items[1].authorId).toBeUndefined();
+
+    const pubRes = await fetchPublicArtworks();
+    expect(pubRes.items[0].authorId).toBeUndefined();
+  });
+
+  it('sends numeric year and sort_order on updateArtwork and returns pagination metadata from fetchAuditLogs', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            item: {
+              id: 'art-1',
+              author_id: 'u-owner',
+              title: '调序作品',
+              description: '',
+              category: '视觉',
+              year: 2024,
+              visibility: 'public',
+              tags: [],
+              cover_url: '/media/public/art-1.webp',
+              sort_order: 42,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [],
+            total: 75,
+            limit: 50,
+            offset: 50,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const updated = await updateArtwork('art-1', { year: 2024, sort_order: 42 });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/v1/artworks/art-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ year: 2024, sort_order: 42 }),
+      }),
+    );
+    expect(updated.year).toBe(2024);
+    expect(updated.sortOrder).toBe(42);
+    expect(updated.authorId).toBe('u-owner');
+
+    const auditPage = await fetchAuditLogs(50, 50);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/audit-logs?limit=50&offset=50',
+      expect.any(Object),
+    );
+    expect(auditPage).toEqual({ items: [], total: 75, limit: 50, offset: 50 });
   });
 });

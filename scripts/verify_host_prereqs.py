@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SYSCTL_PATH = Path("/proc/sys/net/ipv4/ip_unprivileged_port_start")
 BITS = {"r": 0o4, "w": 0o2, "x": 0o1}
+ENV_REL_PATH = "deploy/compose/.env"
 
 
 @dataclass(frozen=True)
@@ -49,10 +50,12 @@ NEEDS = (
     Need("host", "opt/harbor/certs/fullchain.pem", NGINX, "r", "TLS certificate must be readable"),
     Need("host", "opt/harbor/certs/db", POSTGRES, "x", "postgres must enter the DB certificate directory"),
     Need("host", "opt/harbor/certs/db", HARBOR, "x", "api must enter the DB certificate directory"),
+    Need("host", "opt/harbor/certs/db/server.crt", POSTGRES, "r", "postgres needs its TLS certificate readable"),
     Need("host", "opt/harbor/certs/db/server.key", POSTGRES, "r", "postgres needs its TLS key readable"),
     Need("host", "opt/harbor/certs/db/ca.crt", POSTGRES, "r", "postgres needs the CA bundle readable"),
     Need("host", "opt/harbor/certs/db/ca.crt", HARBOR, "r", "api needs the CA bundle for verify-full"),
     Need("repo", "deploy/nginx/nginx.conf", NGINX, "r", "bind-mounted nginx.conf must be readable"),
+    Need("repo", "deploy/nginx/security-headers.conf", NGINX, "r", "security headers snippet must be readable"),
     Need("repo", "deploy/nginx/http.conf.template", NGINX, "r", "http template must be readable"),
     Need("repo", "deploy/nginx/stream.conf.template", NGINX, "r", "stream template must be readable"),
     Need("repo", "logs/nginx", NGINX, "wx", "nginx writes access.log and error.log here"),
@@ -78,6 +81,11 @@ def needed_bits(spec: str) -> int:
 def satisfied(mode: int, actor: Actor, owner: int, group: int, spec: str) -> bool:
     """True when ``actor`` holds every permission in ``spec`` on this inode."""
     return granted_bits(mode, actor, owner, group) & needed_bits(spec) == needed_bits(spec)
+
+
+def env_file_mode_ok(mode: int) -> bool:
+    """True when file permissions are strictly <= 0600 (no group/other/exec bits)."""
+    return (mode & 0o177) == 0
 
 
 def traversable(path: Path, actor: Actor) -> bool:
@@ -115,6 +123,17 @@ def audit(need: Need, base: Path, issues: list[str]) -> None:
                       f"needs '{need.want}' but {describe(info)}")
 
 
+def audit_env_file(repo: Path, issues: list[str]) -> None:
+    env_path = repo / ENV_REL_PATH
+    if not env_path.exists():
+        return
+    info = env_path.stat()
+    if not env_file_mode_ok(info.st_mode):
+        issues.append(
+            f"[PERM] {ENV_REL_PATH}: secret env file must be mode <= 0600 but {describe(info)}"
+        )
+
+
 def port_start(sysctl_file: Path) -> int | None:
     try:
         return int(sysctl_file.read_text(encoding="utf-8").strip())
@@ -126,6 +145,7 @@ def collect(root: Path, repo: Path, sysctl_file: Path) -> list[str]:
     issues: list[str] = []
     for need in NEEDS:
         audit(need, root if need.scope == "host" else repo, issues)
+    audit_env_file(repo, issues)
     value = port_start(sysctl_file)
     if value is None:
         issues.append(f"[SYSCTL] cannot read net.ipv4.ip_unprivileged_port_start from {sysctl_file}")
@@ -165,6 +185,56 @@ def traverse_regressions() -> list[str]:
     return problems
 
 
+def env_mode_regressions() -> list[str]:
+    """Verify .env permission checks and required Wave 1 NEEDS entries."""
+    problems: list[str] = []
+    need_keys = {(n.scope, n.rel, n.actor.name, n.want) for n in NEEDS}
+    required_needs = (
+        ("host", "opt/harbor/certs/db/server.crt", "postgres", "r"),
+        ("repo", "deploy/nginx/security-headers.conf", "nginx", "r"),
+    )
+    for key in required_needs:
+        if key not in need_keys:
+            problems.append(f"NEEDS missing required Wave 1 prerequisite {key}")
+
+    mode_cases = (
+        (0o600, True),
+        (0o400, True),
+        (0o640, False),
+        (0o644, False),
+        (0o604, False),
+        (0o700, False),
+    )
+    for mode, want in mode_cases:
+        got = env_file_mode_ok(mode)
+        if got != want:
+            problems.append(f"env_file_mode_ok({oct(mode)}) -> {got}, expected {want}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        issues: list[str] = []
+        audit_env_file(repo, issues)
+        if issues:
+            problems.append(f"audit_env_file() flagged absent .env: {issues}")
+
+        if os.name == "posix":
+            env_file = repo / ENV_REL_PATH
+            env_file.parent.mkdir(parents=True)
+            env_file.write_text("HARBOR_DOMAIN=example.invalid\n", encoding="utf-8")
+            os.chmod(env_file, 0o600)
+            ok_issues: list[str] = []
+            audit_env_file(repo, ok_issues)
+            if ok_issues:
+                problems.append(f"audit_env_file() rejected 0600 .env: {ok_issues}")
+
+            os.chmod(env_file, 0o644)
+            bad_issues: list[str] = []
+            audit_env_file(repo, bad_issues)
+            if not bad_issues:
+                problems.append("audit_env_file() accepted world-readable 0644 .env")
+    return problems
+
+
 def self_test() -> bool:
     cases = (
         # mode, actor, owner, group, spec, expected
@@ -179,6 +249,8 @@ def self_test() -> bool:
         (0o640, HARBOR, 100, 101, "r", True),
         (0o770, NGINX, 0, 101, "wx", True),
         (0o775, NGINX, 0, 0, "wx", False),
+        (0o640, POSTGRES, 0, 70, "r", True),
+        (0o640, POSTGRES, 0, 0, "r", False),
     )
     failures = [
         f"mode={oct(mode)} actor={actor.name} owner={owner}:{group} want={spec} -> {got}, expected {want}"
@@ -187,11 +259,12 @@ def self_test() -> bool:
         if got != want
     ]
     failures.extend(traverse_regressions())
+    failures.extend(env_mode_regressions())
     for line in failures:
         print(f"[FAIL] {line}", file=sys.stderr)
     if failures:
         return False
-    print(f"[PASS] permission model self-test ({len(cases)} cases + 3 traverse regression cases)")
+    print(f"[PASS] permission model self-test ({len(cases)} cases + traverse + env/Wave1 regressions)")
     return True
 
 

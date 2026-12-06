@@ -1,0 +1,117 @@
+# VPS2 single-node k3s drill overlay: conservative 2C4G sizing, local-path PVC storageClassName,
+# placeholder domain & TLS secret (zero real public IPs or credentials).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: harbor-config
+  namespace: harbor
+data:
+  HARBOR_DOMAIN: "drill.harbor.example.invalid"
+  HARBOR_COOKIE_DOMAIN: "space.drill.harbor.example.invalid"
+  HARBOR_COOKIE_SECURE: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: harbor-pgdata
+  namespace: harbor
+spec:
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: harbor-media
+  namespace: harbor
+spec:
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harbor-api
+  namespace: harbor
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: harbor-api
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 750m
+              memory: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harbor-web
+  namespace: harbor
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: harbor-web
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 400m
+              memory: 192Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: harbor-ingress
+  namespace: harbor
+spec:
+  # Switch to "traefik" if using k3s bundled Traefik instead of ingress-nginx.
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - drill.harbor.example.invalid
+        - art.drill.harbor.example.invalid
+        - space.drill.harbor.example.invalid
+      secretName: harbor-vps2-tls-placeholder
+  rules:
+    - host: drill.harbor.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80
+    - host: art.drill.harbor.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80
+    - host: space.drill.harbor.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80

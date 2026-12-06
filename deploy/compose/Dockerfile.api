@@ -10,8 +10,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/harbor-
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 
 RUN apk add --no-cache ca-certificates tzdata \
-  && addgroup -S harbor \
-  && adduser -S -G harbor harbor \
+  && addgroup -S -g 101 harbor \
+  && adduser -S -u 100 -G harbor harbor \
   && mkdir -p /var/lib/harbor/media/public /var/lib/harbor/media/private \
   && chown -R harbor:harbor /var/lib/harbor
 

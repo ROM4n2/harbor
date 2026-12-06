@@ -47,6 +47,7 @@ interface RawErrorPayload {
 
 interface RawArtwork {
   id: string;
+  author_id?: string;
   title: string;
   description: string;
   category: string;
@@ -83,6 +84,7 @@ function safeMediaUrl(value: string | undefined): string {
 function mapRawArtwork(raw: RawArtwork): ArtworkItem {
   return {
     id: raw.id,
+    authorId: raw.author_id ? raw.author_id : undefined,
     title: raw.title,
     description: raw.description ?? '',
     category: raw.category || '未分类',
@@ -293,13 +295,17 @@ export async function fetchAuditLogs(
   limit = 50,
   offset = 0,
   signal?: AbortSignal,
-): Promise<{ items: AuditLogItem[]; total: number }> {
-  const res = await requestJson<{ items: AuditLogItem[]; total: number }>(
-    `/api/v1/audit-logs?limit=${limit}&offset=${offset}`,
-    { signal },
-  );
+): Promise<{ items: AuditLogItem[]; total: number; limit: number; offset: number }> {
+  const res = await requestJson<{
+    items: AuditLogItem[];
+    total: number;
+    limit?: number;
+    offset?: number;
+  }>(`/api/v1/audit-logs?limit=${limit}&offset=${offset}`, { signal });
   return {
     items: res.items ?? [],
     total: res.total ?? 0,
+    limit: res.limit ?? limit,
+    offset: res.offset ?? offset,
   };
 }

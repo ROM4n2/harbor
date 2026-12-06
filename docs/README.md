@@ -9,6 +9,7 @@
 | [`2026-12-02-harbor-requirements.md`](specs/2026-12-02-harbor-requirements.md) | 用户原话、点选倾向与事实交接（真相源） | 生效 |
 | [`2026-12-02-harbor-design.md`](specs/2026-12-02-harbor-design.md) | 系统总体设计规格书 | APPROVED |
 | [`2026-12-03-harbor-redesign-spec.md`](specs/2026-12-03-harbor-redesign-spec.md) | 全站建筑底图 0px 视觉重构施工规格 | 生效（12-04 已按此上线） |
+| [`2026-12-06-harbor-wave1-design.md`](specs/2026-12-06-harbor-wave1-design.md) | Wave 1 安全/代码/工作室收口、k8s 演练与只读 MCP 五泳道设计规格 | APPROVED |
 
 <details>
 <summary>归档（specs/archive/）</summary>
@@ -25,6 +26,7 @@
 |---|---|---|
 | [`0001-harbor-architecture.md`](adr/0001-harbor-architecture.md) | 总体架构、端口复用、技术栈与单机/k8s 边界 | accepted（由 ADR-0002 修订） |
 | [`0002-harbor-post-m2-evolution.md`](adr/0002-harbor-post-m2-evolution.md) | 后 M2 演进、前端分层、实时选型、轻量生产化与 MCP 边界 | accepted |
+| [`0003-harbor-wave1-co-creation-and-platform.md`](adr/0003-harbor-wave1-co-creation-and-platform.md) | Wave 1 五泳道并行边界、`space.` 共创权限豁免与只读 MCP 形态 | accepted |
 
 索引见 [`adr/README.md`](adr/README.md)。
 
@@ -36,6 +38,8 @@
 | [`2026-12-03-m2-5-ops-runbook.md`](runbooks/2026-12-03-m2-5-ops-runbook.md) | M2.5 轻量生产化运维（备份/恢复演练/拨测/fail2ban） |
 | [`2026-12-04-harbor-redesign-deploy-runbook.md`](runbooks/2026-12-04-harbor-redesign-deploy-runbook.md) | 视觉重构与前端上线（最新部署记录） |
 | [`2026-12-04-p2-hardening-rollout-runbook.md`](runbooks/2026-12-04-p2-hardening-rollout-runbook.md) | P2 安全加固上线（非 root 容器、DB TLS、口令轮换） |
+| [`2026-12-06-k8s-drill-runbook.md`](runbooks/2026-12-06-k8s-drill-runbook.md) | M4 云原生 `deploy/k8s/` 本地 `kind` 与 VPS2 演练手册 |
+| [`2026-12-06-mcp-ops-runbook.md`](runbooks/2026-12-06-mcp-ops-runbook.md) | M5 零常驻只读运维 MCP（`harbor-mcp`）与 PostgreSQL `harbor_ro` 部署手册 |
 
 <details>
 <summary>归档（runbooks/archive/）</summary>

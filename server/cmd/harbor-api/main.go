@@ -84,10 +84,7 @@ func runServe(lookup config.LookupFunc, stdout io.Writer) error {
 		return fmt.Errorf("apply startup migrations: %w", err)
 	}
 
-	rdb := redis.NewClient(&redis.Options{
-		Addr:     cfg.RedisAddr,
-		Password: cfg.RedisPassword,
-	})
+	rdb := redis.NewClient(buildRedisOptions(cfg.RedisAddr, cfg.RedisPassword))
 	defer func() { _ = rdb.Close() }()
 
 	store, err := media.NewLocalStore(cfg.MediaRoot)
@@ -205,20 +202,55 @@ func runSeedUser(args []string, lookup config.LookupFunc, stdout, stderr io.Writ
 	}
 	defer pool.Close()
 
-	if err := auth.SeedWhitelistUser(ctx, db.New(pool), *username, *role, password); err != nil {
+	var revoker auth.SessionRevoker
+	if redisAddr, ok := lookup("HARBOR_REDIS_ADDR"); ok && strings.TrimSpace(redisAddr) != "" {
+		redisPassword, _ := lookup("HARBOR_REDIS_PASSWORD")
+		sessionTTL := 24 * time.Hour
+		if rawTTL, ok := lookup("HARBOR_SESSION_TTL"); ok && strings.TrimSpace(rawTTL) != "" {
+			if parsedTTL, err := time.ParseDuration(strings.TrimSpace(rawTTL)); err == nil && parsedTTL > 0 {
+				sessionTTL = parsedTTL
+			}
+		}
+		rdb := redis.NewClient(buildRedisOptions(strings.TrimSpace(redisAddr), strings.TrimSpace(redisPassword)))
+		defer func() { _ = rdb.Close() }()
+		revoker = auth.NewSessionStore(rdb, auth.SessionConfig{TTL: sessionTTL})
+	}
+
+	if _, err := auth.SeedWhitelistUserWithRevoke(ctx, db.New(pool), revoker, *username, *role, password); err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "seeded whitelist user %q (%s)\n", strings.TrimSpace(*username), strings.TrimSpace(*role))
 	return nil
 }
 
-func openPGPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+func buildPGPoolConfig(dsn string) (*pgxpool.Config, error) {
 	poolCfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse HARBOR_DATABASE_URL: %w", err)
 	}
 	poolCfg.MaxConns = 10
 	poolCfg.MinConns = 1
+	poolCfg.MaxConnLifetime = 30 * time.Minute
+	poolCfg.MaxConnIdleTime = 5 * time.Minute
+	poolCfg.HealthCheckPeriod = 1 * time.Minute
+	return poolCfg, nil
+}
+
+func buildRedisOptions(addr, password string) *redis.Options {
+	return &redis.Options{
+		Addr:         addr,
+		Password:     password,
+		DialTimeout:  3 * time.Second,
+		ReadTimeout:  3 * time.Second,
+		WriteTimeout: 3 * time.Second,
+	}
+}
+
+func openPGPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	poolCfg, err := buildPGPoolConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("create postgres pool: %w", err)

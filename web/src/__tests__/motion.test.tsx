@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { projects } from '@/data/projects';
+import { ProjectModal } from '@/features/portfolio/ProjectModal';
 import { HarborTopBar } from '@/shared/stage/HarborTopBar';
 import {
   TransitionLink,
@@ -231,5 +233,86 @@ describe('M1 Spatial Transition Engine & Living Chrome Contract', () => {
 
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('narrows /cv surface match so /cv and /cv/ match cv while /cv-other falls back to home', () => {
+    stubReducedMotion(false);
+    const originalPath = window.location.pathname;
+
+    try {
+      const cases: Array<{ path: string; expected: string }> = [
+        { path: '/cv', expected: 'cv' },
+        { path: '/cv/', expected: 'cv' },
+        { path: '/cv/project-1', expected: 'cv' },
+        { path: '/cv-other', expected: 'home' },
+        { path: '/', expected: 'home' },
+      ];
+
+      for (const tc of cases) {
+        window.history.pushState({}, '', tc.path);
+        const { container, unmount } = render(
+          <MemoryRouter>
+            <TransitionProvider surface="apex">
+              <div>surface</div>
+            </TransitionProvider>
+          </MemoryRouter>,
+        );
+        const curtain = container.querySelector('[data-transition-curtain="true"]');
+        expect(curtain?.getAttribute('data-destination')).toBe(tc.expected);
+        unmount();
+      }
+    } finally {
+      window.history.pushState({}, '', originalPath || '/');
+    }
+  });
+
+  it('keeps ProjectModal DialogContent mounted during Radix close transition until animationend', () => {
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
+      const base = realGetComputedStyle(el, pseudo);
+      if (el instanceof HTMLElement) {
+        const drawerEl = el.classList.contains('harbor-drawer')
+          ? el
+          : el.querySelector<HTMLElement>('.harbor-drawer');
+        if (drawerEl) {
+          return new Proxy(base, {
+            get(target, prop) {
+              if (prop === 'animationName') {
+                return drawerEl.getAttribute('data-state') === 'closed'
+                  ? 'harbor-drawer-out'
+                  : 'harbor-drawer-in';
+              }
+              const value = Reflect.get(target, prop);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+      }
+      return base;
+    });
+
+    const onClose = vi.fn();
+    const { rerender } = render(<ProjectModal project={projects[0]} onClose={onClose} />);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('data-state')).toBe('open');
+    expect(screen.getByText(projects[0].title)).toBeTruthy();
+
+    // Parent clears project to null -> DialogContent must remain mounted with data-state="closed" for Radix exit animation
+    rerender(<ProjectModal project={null} onClose={onClose} />);
+
+    const closingDialog = screen.queryByRole('dialog', { hidden: true });
+    expect(closingDialog).not.toBeNull();
+    expect(closingDialog?.getAttribute('data-state')).toBe('closed');
+    expect(screen.getByText(projects[0].title)).toBeTruthy();
+
+    // Once Radix receives animationend for harbor-drawer-out, it unmounts cleanly
+    const animEnd = new Event('animationend', { bubbles: true });
+    Object.defineProperty(animEnd, 'animationName', { value: 'harbor-drawer-out' });
+    act(() => {
+      closingDialog!.dispatchEvent(animEnd);
+    });
+    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull();
   });
 });

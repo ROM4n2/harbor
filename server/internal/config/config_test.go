@@ -13,6 +13,7 @@ func baseEnv() map[string]string {
 	return map[string]string{
 		"HARBOR_DATABASE_URL":   "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=verify-full&sslrootcert=/etc/harbor/certs/ca.crt",
 		"HARBOR_REDIS_ADDR":     "harbor-redis:6379",
+		"HARBOR_REDIS_PASSWORD": "test-redis-password-secret",
 		"HARBOR_SESSION_SECRET": "0123456789abcdef0123456789abcdef",
 		"HARBOR_COOKIE_DOMAIN":  "space.xn--my-qc1d4t.world",
 	}
@@ -55,12 +56,22 @@ func TestLoadFromEnv_DefaultsAndSSOT(t *testing.T) {
 	if cfg.LoginWindow != 15*time.Minute {
 		t.Fatalf("expected default LoginWindow=15m, got %v", cfg.LoginWindow)
 	}
+	wantProxies := []string{"127.0.0.1", "::1", "172.16.0.0/12"}
+	if len(cfg.TrustedProxies) != len(wantProxies) {
+		t.Fatalf("expected default TrustedProxies=%v, got %v", wantProxies, cfg.TrustedProxies)
+	}
+	for i, want := range wantProxies {
+		if cfg.TrustedProxies[i] != want {
+			t.Fatalf("TrustedProxies[%d]=%q, want %q", i, cfg.TrustedProxies[i], want)
+		}
+	}
 }
 
 func TestLoadFromEnv_MissingRequired(t *testing.T) {
 	required := []string{
 		"HARBOR_DATABASE_URL",
 		"HARBOR_REDIS_ADDR",
+		"HARBOR_REDIS_PASSWORD",
 		"HARBOR_SESSION_SECRET",
 		"HARBOR_COOKIE_DOMAIN",
 	}
@@ -170,6 +181,12 @@ func TestLoadFromEnv_RejectsEnvExamplePlaceholders(t *testing.T) {
 	env["HARBOR_REDIS_ADDR"] = "harbor-redis:6379"
 	env["HARBOR_DATABASE_URL"] = "postgres://harbor:test-db-password@harbor-postgres:5432/harbor?sslmode=verify-full&sslrootcert=/etc/harbor/certs/ca.crt"
 	env["HARBOR_POSTGRES_PASSWORD"] = "test-db-password"
+
+	if _, err := LoadFromEnv(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "HARBOR_REDIS_PASSWORD") {
+		t.Fatalf("expected .env.example placeholder redis password to fail startup, got %v", err)
+	}
+
+	env["HARBOR_REDIS_PASSWORD"] = "test-redis-password-secret"
 	secret := env["HARBOR_SESSION_SECRET"]
 	if !strings.HasPrefix(secret, "change-me-") || len(secret) < MinSessionSecretBytes {
 		t.Fatalf("unexpected .env.example session secret fixture: %q", secret)
@@ -225,5 +242,21 @@ func TestLoadFromEnv_RequiresVerifiedTLSAndRealSecrets(t *testing.T) {
 	env["HARBOR_POSTGRES_PASSWORD"] = "replace-with-strong-postgres-password"
 	if _, err := LoadFromEnv(mapLookup(env)); err == nil || !strings.Contains(err.Error(), "HARBOR_POSTGRES_PASSWORD") {
 		t.Fatalf("expected placeholder HARBOR_POSTGRES_PASSWORD to fail startup, got %v", err)
+	}
+
+	for _, redisPwd := range []string{
+		"",
+		"   ",
+		"replace-with-strong-redis-password",
+		"change-me-redis-pass",
+		"example-redis-pass",
+		"placeholder-redis-pass",
+		"<redis-password>",
+	} {
+		rEnv := baseEnv()
+		rEnv["HARBOR_REDIS_PASSWORD"] = redisPwd
+		if _, err := LoadFromEnv(mapLookup(rEnv)); err == nil || !strings.Contains(err.Error(), "HARBOR_REDIS_PASSWORD") {
+			t.Fatalf("expected empty/placeholder HARBOR_REDIS_PASSWORD %q to fail startup, got %v", redisPwd, err)
+		}
 	}
 }

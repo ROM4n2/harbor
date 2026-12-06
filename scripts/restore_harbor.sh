@@ -101,7 +101,15 @@ docker compose -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" exec -T harbor-post
   pg_restore -U "${HARBOR_POSTGRES_USER}" -d "${TARGET_DB}" --clean --if-exists --no-owner \
   < "${BACKUP_DIR}/harbor.pgdump"
 
-echo "[INFO] Prechecking media archive entries for path traversal..."
+echo "[INFO] Prechecking media archive entries for symlinks, hardlinks, and path traversal..."
+if ! archive_verbose="$(tar -tvzf "${BACKUP_DIR}/media.tar.gz")"; then
+  echo "[FAIL] Cannot list media archive metadata" >&2
+  exit 2
+fi
+if awk '/^[lh]/ { found = 1 } END { exit found ? 0 : 1 }' <<< "${archive_verbose}"; then
+  echo "[FAIL] Refusing media archive containing symlinks or hardlinks" >&2
+  exit 2
+fi
 if ! archive_entries="$(tar -tzf "${BACKUP_DIR}/media.tar.gz")"; then
   echo "[FAIL] Cannot list media archive entries" >&2
   exit 2

@@ -56,8 +56,11 @@ const CURTAIN_SPECS: Record<TransitionTarget, CurtainSpec> = {
 function defaultTargetForSurface(surface: TransitionSurface): TransitionTarget {
   if (surface === 'art') return 'art';
   if (surface === 'space') return 'space';
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/cv')) {
-    return 'cv';
+  if (typeof window !== 'undefined') {
+    const pathname = window.location.pathname;
+    if (pathname === '/cv' || pathname.startsWith('/cv/')) {
+      return 'cv';
+    }
   }
   return 'home';
 }

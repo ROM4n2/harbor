@@ -1,0 +1,176 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: harbor-postgres
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+    app.kubernetes.io/name: harbor-postgres
+spec:
+  type: ClusterIP
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+  selector:
+    app.kubernetes.io/name: harbor-postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: harbor-postgres
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+    app.kubernetes.io/name: harbor-postgres
+spec:
+  serviceName: harbor-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: harbor
+        app.kubernetes.io/name: harbor-postgres
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      # Copy read-only Secret certs (root:root 0444) into an in-memory emptyDir owned by uid 70
+      # so PostgreSQL can read server.key with strict 0600 permissions under PodSecurity restricted.
+      initContainers:
+        - name: init-db-certs
+          image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              cp /etc/harbor/certs-src/ca.crt /etc/harbor/certs/ca.crt
+              cp /etc/harbor/certs-src/server.crt /etc/harbor/certs/server.crt
+              cp /etc/harbor/certs-src/server.key /etc/harbor/certs/server.key
+              chmod 0644 /etc/harbor/certs/ca.crt /etc/harbor/certs/server.crt
+              chmod 0600 /etc/harbor/certs/server.key
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: db-certs-src
+              mountPath: /etc/harbor/certs-src
+              readOnly: true
+            - name: db-certs
+              mountPath: /etc/harbor/certs
+      containers:
+        - name: postgres
+          image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          imagePullPolicy: IfNotPresent
+          args:
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/harbor/certs/server.crt
+            - -c
+            - ssl_key_file=/etc/harbor/certs/server.key
+            - -c
+            - ssl_ca_file=/etc/harbor/certs/ca.crt
+          ports:
+            - name: postgres
+              containerPort: 5432
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: harbor-config
+                  key: HARBOR_POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: harbor-config
+                  key: HARBOR_POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: harbor-secrets
+                  key: HARBOR_POSTGRES_PASSWORD
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 750m
+              memory: 512Mi
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+            - name: db-certs
+              mountPath: /etc/harbor/certs
+              readOnly: true
+            - name: run-pg
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: harbor-pgdata
+        - name: db-certs-src
+          secret:
+            secretName: harbor-db-tls
+            defaultMode: 292 # 0444 (readable by uid 70 initContainer)
+        - name: db-certs
+          emptyDir:
+            medium: Memory
+        - name: run-pg
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,176 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: harbor-config
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+data:
+  HARBOR_DOMAIN: "harbor.example.invalid"
+  HARBOR_LISTEN_ADDR: ":8080"
+  HARBOR_API_PORT: "8080"
+  HARBOR_POSTGRES_DB: "harbor"
+  HARBOR_POSTGRES_USER: "harbor"
+  HARBOR_REDIS_ADDR: "harbor-redis:6379"
+  HARBOR_COOKIE_DOMAIN: "space.harbor.example.invalid"
+  HARBOR_COOKIE_SECURE: "true"
+  HARBOR_MEDIA_ROOT: "/var/lib/harbor/media"
+  HARBOR_MAX_UPLOAD_BYTES: "20971520"
+  HARBOR_DECODE_CONCURRENCY: "2"
+  HARBOR_WATERMARK_TEXT: ""
+  HARBOR_TRUSTED_PROXIES: "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: harbor-web-nginx
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+    app.kubernetes.io/name: harbor-web
+data:
+  # SSOT security headers snippet included in every location block (eliminates Nginx add_header inheritance drops).
+  security-headers.conf: |
+    add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; form-action 'self'" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+  default.conf: |
+    server {
+        listen 8081;
+        access_log off;
+        location = /healthz {
+            include /etc/nginx/snippets/security-headers.conf;
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+    }
+
+    # Apex: static MPA shell only (no /api/ proxy per ADR-0002)
+    server {
+        listen 8080 default_server;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+
+        include /etc/nginx/snippets/security-headers.conf;
+
+        location /assets/ {
+            expires 30d;
+            add_header Cache-Control "public, immutable" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /plates/ {
+            expires 7d;
+            add_header Cache-Control "public, max-age=604800" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location / {
+            add_header Cache-Control "no-cache" always;
+            include /etc/nginx/snippets/security-headers.conf;
+            try_files $uri $uri/ /index.html;
+        }
+    }
+
+    # art.*: public gallery + read-only /api/v1/public/ + /media/public/
+    server {
+        listen 8080;
+        server_name ~^art\..+$;
+        root /usr/share/nginx/html;
+        index art.html;
+
+        include /etc/nginx/snippets/security-headers.conf;
+
+        location /api/v1/public/ {
+            proxy_pass http://harbor-api:8080;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /media/public/ {
+            alias /var/lib/harbor/media/public/;
+            expires 7d;
+            add_header Cache-Control "public, max-age=604800" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /plates/ {
+            expires 7d;
+            add_header Cache-Control "public, max-age=604800" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /assets/ {
+            expires 30d;
+            add_header Cache-Control "public, immutable" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location / {
+            add_header Cache-Control "no-cache" always;
+            include /etc/nginx/snippets/security-headers.conf;
+            try_files $uri $uri/ /art.html;
+        }
+    }
+
+    # space.*: authenticated studio + /api/ + X-Accel-Redirect /_private_media/
+    server {
+        listen 8080;
+        server_name ~^space\..+$;
+        client_max_body_size 25m;
+        root /usr/share/nginx/html;
+        index space.html;
+
+        include /etc/nginx/snippets/security-headers.conf;
+
+        location /api/ {
+            proxy_pass http://harbor-api:8080;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+            proxy_request_buffering on;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /media/public/ {
+            alias /var/lib/harbor/media/public/;
+            expires 7d;
+            add_header Cache-Control "public, max-age=604800" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /_private_media/ {
+            internal;
+            alias /var/lib/harbor/media/private/;
+            add_header Cache-Control "private, no-store" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /plates/ {
+            expires 7d;
+            add_header Cache-Control "public, max-age=604800" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location /assets/ {
+            expires 30d;
+            add_header Cache-Control "public, immutable" always;
+            include /etc/nginx/snippets/security-headers.conf;
+        }
+
+        location / {
+            add_header Cache-Control "no-cache" always;
+            include /etc/nginx/snippets/security-headers.conf;
+            try_files $uri $uri/ /space.html;
+        }
+    }

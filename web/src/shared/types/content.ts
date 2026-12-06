@@ -38,6 +38,7 @@ export interface ProjectItem {
 
 export interface ArtworkItem {
   id: string;
+  authorId?: string;
   title: string;
   description: string;
   visibility: ArtworkVisibility;

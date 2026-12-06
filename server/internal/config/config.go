@@ -103,6 +103,13 @@ func LoadFromEnv(lookup LookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	redisPassword, err := requireNonEmpty(lookup, "HARBOR_REDIS_PASSWORD")
+	if err != nil {
+		return Config{}, err
+	}
+	if isPlaceholderSecret(redisPassword) {
+		return Config{}, errors.New("HARBOR_REDIS_PASSWORD must be replaced with a real secret")
+	}
 	sessionSecret, err := requireNonEmpty(lookup, "HARBOR_SESSION_SECRET")
 	if err != nil {
 		return Config{}, err
@@ -163,14 +170,13 @@ func LoadFromEnv(lookup LookupFunc) (Config, error) {
 		return Config{}, err
 	}
 
-	redisPassword, _ := lookup("HARBOR_REDIS_PASSWORD")
 	watermarkText, _ := lookup("HARBOR_WATERMARK_TEXT")
 
 	return Config{
 		ListenAddr:        stringOrDefault(lookup, "HARBOR_LISTEN_ADDR", ":8080"),
 		DatabaseURL:       dbURL,
 		RedisAddr:         redisAddr,
-		RedisPassword:     strings.TrimSpace(redisPassword),
+		RedisPassword:     redisPassword,
 		SessionSecret:     sessionSecret,
 		CookieDomain:      cookieDomain,
 		CookieSecure:      cookieSecure,
@@ -186,7 +192,7 @@ func LoadFromEnv(lookup LookupFunc) (Config, error) {
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 		ShutdownTimeout:   shutdownTimeout,
-		TrustedProxies:    parseCSVOrDefault(lookup, "HARBOR_TRUSTED_PROXIES", []string{"127.0.0.1", "::1"}),
+		TrustedProxies:    parseCSVOrDefault(lookup, "HARBOR_TRUSTED_PROXIES", []string{"127.0.0.1", "::1", "172.16.0.0/12"}),
 	}, nil
 }
 

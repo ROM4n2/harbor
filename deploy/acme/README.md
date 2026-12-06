@@ -11,7 +11,7 @@ Why this exists: `dns_ali` (acme.sh built-in) sends `DescribeDomainRecords` with
 
 ```bash
 cd /srv/harbor && git pull --ff-only
-install -m 100 /root/.acme.sh 2>/dev/null || true          # acme.sh workdir must exist
+install -d -m 700 /root/.acme.sh                           # acme.sh workdir must exist
 cp deploy/acme/dns_myali_helper.py /root/.acme.sh/dns_myali_helper.py
 cp deploy/acme/dns_myali.sh        /root/.acme.sh/dnsapi/dns_myali.sh
 chmod 700 /root/.acme.sh/dns_myali_helper.py /root/.acme.sh/dnsapi/dns_myali.sh
@@ -31,7 +31,7 @@ python3 /root/.acme.sh/dns_myali_helper.py selftest     # add/describe/delete ro
 ~/.acme.sh/acme.sh --install-cert -d xn--my-qc1d4t.world --ecc \
   --key-file       /opt/harbor/certs/privkey.pem \
   --fullchain-file /opt/harbor/certs/fullchain.pem \
-  --reloadcmd      'docker exec harbor-web nginx -s reload 2>/dev/null || true'
+  --reloadcmd      'chown root:101 /opt/harbor/certs/privkey.pem /opt/harbor/certs/fullchain.pem && chmod 640 /opt/harbor/certs/privkey.pem && chmod 644 /opt/harbor/certs/fullchain.pem && docker exec harbor-web nginx -s reload'
 ```
 
 acme.sh records `Le_Webroot=dns_myali` in the domain conf, so the daily cron renews

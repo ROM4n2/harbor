@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { CheckCircle2, Gauge, Layers, X } from 'lucide-react';
 import type { ProjectItem } from '@/shared/types/content';
 import {
@@ -15,20 +16,26 @@ interface ProjectModalProps {
 }
 
 export function ProjectModal({ project, onClose }: ProjectModalProps) {
+  const lastProjectRef = useRef<ProjectItem | null>(project);
+  if (project !== null) {
+    lastProjectRef.current = project;
+  }
+  const activeProject = project ?? lastProjectRef.current;
+
   return (
     <Dialog open={Boolean(project)} onOpenChange={(open) => !open && onClose()}>
-      {project && (
+      {activeProject && (
         <DialogContent layout="drawer" tone="cobalt" className="max-w-2xl">
           <DialogHeader className="border-b border-ash pb-4">
             <div className="space-y-1.5">
               <p className="font-mono text-xs font-semibold tracking-[0.1em] text-cobalt-run uppercase">
                 BERTH 01 · ARCHITECTURE SPEC
               </p>
-              <DialogTitle>{project.title}</DialogTitle>
+              <DialogTitle>{activeProject.title}</DialogTitle>
               <p className="font-mono text-xs font-medium tracking-[0.06em] text-kiln-slate">
-                {project.role} · {project.period}
+                {activeProject.role} · {activeProject.period}
               </p>
-              <DialogDescription className="sr-only">{project.summary}</DialogDescription>
+              <DialogDescription className="sr-only">{activeProject.summary}</DialogDescription>
             </div>
             <DialogClose
               aria-label="关闭"
@@ -45,7 +52,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
                 系统架构与数据流
               </h3>
               <p className="rounded-none border border-ash bg-shelf p-4 text-sm leading-relaxed text-glassy-sapphire">
-                {project.architecture}
+                {activeProject.architecture}
               </p>
             </section>
 
@@ -55,7 +62,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
                 工程难点与实现细节
               </h3>
               <ul className="space-y-2.5 text-sm leading-relaxed">
-                {project.highlights.map((item) => (
+                {activeProject.highlights.map((item) => (
                   <li key={item} className="flex items-start gap-2.5">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-none bg-cobalt-run" />
                     <span>{item}</span>
@@ -70,7 +77,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
                 量化指标与技术栈
               </h3>
               <div className="flex flex-wrap gap-2">
-                {project.metrics.map((metric) => (
+                {activeProject.metrics.map((metric) => (
                   <span
                     key={metric}
                     className="rounded-none border border-cobalt-run/35 bg-drip-ghost px-2.5 py-1 font-mono text-xs font-medium text-glassy-sapphire"
@@ -80,7 +87,7 @@ export function ProjectModal({ project, onClose }: ProjectModalProps) {
                 ))}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {project.techStack.map((tech) => (
+                {activeProject.techStack.map((tech) => (
                   <span
                     key={tech}
                     className="rounded-none border border-ash bg-shelf px-2.5 py-1 font-mono text-xs text-kiln-slate"
