@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Build the web image and assert non-root runtime + real Nginx template rendering.
 
-Mounts the repository's real ``nginx.conf``, ``security-headers.conf``,
-``stream.conf.template``, and ``http.conf.template`` alongside a temporary
-self-signed certificate into the non-root ``nginx`` container, renders templates
-with ``envsubst``, and validates the full configuration with ``nginx -t``.
+Validates both:
+1. ``harbor-web``: mounts ``nginx.conf``, ``security-headers.conf``,
+   ``http.conf.template`` and a temporary self-signed certificate into the
+   built non-root image, renders templates with ``envsubst``, and runs ``nginx -t``.
+2. ``proxy-edge``: runs the pinned ``nginx:1.27-alpine`` image as ``101:101``
+   with ``tmpfs`` mounts, ``edge.conf``, and ``stream.conf.template``, renders
+   with ``envsubst``, runs ``nginx -t``, and confirms ``nc`` is available for
+   the TCP healthcheck.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCKERFILE = Path("deploy/compose/Dockerfile.web")
 IMAGE_TAG = "harbor-web:gate"
+EDGE_IMAGE = "nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
 
 PROBE_ENV = {
     "HARBOR_DOMAIN": "smoke.invalid",
@@ -29,7 +34,7 @@ PROBE_ENV = {
     "NGINX_ENVSUBST_OUTPUT_DIR": "/etc/nginx/conf.d",
 }
 
-# Probe runs inside the built image as the image's own USER (non-root nginx).
+# Probe runs inside the built harbor-web image as the image's own USER (non-root nginx).
 PROBE = r"""
 set -eu
 uid="$(id -u)"
@@ -39,20 +44,54 @@ for dir in /etc/nginx/conf.d /etc/nginx/templates /run /var/cache/nginx /var/log
   [ -d "$dir" ] || { echo "FAIL: missing directory $dir"; exit 1; }
   [ -w "$dir" ] || { echo "FAIL: $dir is not writable at runtime"; exit 1; }
 done
-defined_envs='${HARBOR_DOMAIN} ${HARBOR_PROXY_SNI} ${HARBOR_ANYTLS_PORT} ${HARBOR_HTTPS_INTERNAL_PORT} ${HARBOR_API_PORT}'
-envsubst "$defined_envs" < /etc/nginx/templates/stream.conf.template > /etc/nginx/conf.d/stream.conf
+defined_envs='${HARBOR_DOMAIN} ${HARBOR_HTTPS_INTERNAL_PORT} ${HARBOR_API_PORT}'
 envsubst "$defined_envs" < /etc/nginx/templates/http.conf.template > /etc/nginx/conf.d/http.conf
-if grep -q '\${HARBOR_' /etc/nginx/conf.d/stream.conf /etc/nginx/conf.d/http.conf; then
+if grep -q '\${HARBOR_' /etc/nginx/conf.d/http.conf; then
   echo "FAIL: unrendered HARBOR template placeholder remained after envsubst"
   exit 1
 fi
+set +e
 nginx_out="$(nginx -t 2>&1)"
+rc=$?
+set -e
 echo "$nginx_out"
+[ "$rc" -eq 0 ] || exit "$rc"
 if echo "$nginx_out" | grep -qi 'the "user" directive makes sense only'; then
   echo "FAIL: redundant user directive warning detected in nginx -t output"
   exit 1
 fi
 echo IMAGE_SMOKE_OK
+"""
+
+# Probe runs inside the pinned nginx:1.27-alpine image as 101:101 with tmpfs (proxy-edge contract).
+EDGE_PROBE = r"""
+set -eu
+uid="$(id -u)"
+gid="$(id -g)"
+echo "edge runtime uid=$uid gid=$gid"
+[ "$uid" -eq 101 ] && [ "$gid" -eq 101 ] || { echo "FAIL: proxy-edge must run as 101:101"; exit 1; }
+command -v nc >/dev/null 2>&1 || { echo "FAIL: nc missing for proxy-edge healthcheck"; exit 1; }
+for dir in /etc/nginx/conf.d /run /var/cache/nginx; do
+  [ -d "$dir" ] || { echo "FAIL: missing directory $dir"; exit 1; }
+  [ -w "$dir" ] || { echo "FAIL: $dir is not writable at runtime"; exit 1; }
+done
+defined_envs='${HARBOR_DOMAIN} ${HARBOR_PROXY_SNI} ${HARBOR_ANYTLS_PORT} ${HARBOR_HTTPS_INTERNAL_PORT}'
+envsubst "$defined_envs" < /etc/nginx/templates/stream.conf.template > /etc/nginx/conf.d/stream.conf
+if grep -q '\${HARBOR_' /etc/nginx/conf.d/stream.conf; then
+  echo "FAIL: unrendered HARBOR template placeholder remained in stream.conf"
+  exit 1
+fi
+set +e
+nginx_out="$(nginx -t 2>&1)"
+rc=$?
+set -e
+echo "$nginx_out"
+[ "$rc" -eq 0 ] || exit "$rc"
+if echo "$nginx_out" | grep -qi 'the "user" directive makes sense only'; then
+  echo "FAIL: redundant user directive warning detected in edge nginx -t output"
+  exit 1
+fi
+echo EDGE_SMOKE_OK
 """
 
 
@@ -132,7 +171,6 @@ def probe(docker: str, tag: str) -> bool:
         mounts = (
             (ROOT / "deploy/nginx/nginx.conf", "/etc/nginx/nginx.conf"),
             (ROOT / "deploy/nginx/security-headers.conf", "/etc/nginx/snippets/security-headers.conf"),
-            (ROOT / "deploy/nginx/stream.conf.template", "/etc/nginx/templates/stream.conf.template"),
             (ROOT / "deploy/nginx/http.conf.template", "/etc/nginx/templates/http.conf.template"),
             (cert_dir, "/etc/nginx/certs"),
         )
@@ -142,7 +180,28 @@ def probe(docker: str, tag: str) -> bool:
         for src, dst in mounts:
             cmd.extend(["-v", f"{src}:{dst}:ro"])
         cmd.extend(["--entrypoint", "sh", tag, "-c", PROBE])
-        return subprocess.run(cmd, cwd=ROOT, check=False).returncode == 0
+        if subprocess.run(cmd, cwd=ROOT, check=False).returncode != 0:
+            return False
+
+    edge_cmd = [
+        docker, "run", "--rm",
+        "--user", "101:101",
+        "--cap-drop", "ALL",
+        "--security-opt", "no-new-privileges:true",
+        "--tmpfs", "/run:uid=101,gid=101,mode=0755",
+        "--tmpfs", "/var/cache/nginx:uid=101,gid=101,mode=0755",
+        "--tmpfs", "/etc/nginx/conf.d:uid=101,gid=101,mode=0755",
+    ]
+    for key, val in PROBE_ENV.items():
+        edge_cmd.extend(["-e", f"{key}={val}"])
+    edge_mounts = (
+        (ROOT / "deploy/nginx/edge.conf", "/etc/nginx/nginx.conf"),
+        (ROOT / "deploy/nginx/stream.conf.template", "/etc/nginx/templates/stream.conf.template"),
+    )
+    for src, dst in edge_mounts:
+        edge_cmd.extend(["-v", f"{src}:{dst}:ro"])
+    edge_cmd.extend(["--entrypoint", "sh", EDGE_IMAGE, "-c", EDGE_PROBE])
+    return subprocess.run(edge_cmd, cwd=ROOT, check=False).returncode == 0
 
 
 def cleanup(docker: str, tag: str) -> None:
