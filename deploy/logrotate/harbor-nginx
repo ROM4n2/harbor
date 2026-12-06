@@ -1,4 +1,6 @@
 /srv/harbor/logs/nginx/*.log {
+    su 101 101
+    create 0640 101 101
     daily
     rotate 14
     missingok

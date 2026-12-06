@@ -14,6 +14,7 @@ REQUIRED_M2_FILES = (
     "deploy/compose/Dockerfile.api",
     "deploy/compose/docker-compose.yml",
     "deploy/compose/.env.example",
+    "deploy/nginx/security-headers.conf",
     "deploy/nginx/http.conf.template",
     "scripts/backup_harbor.sh",
     "scripts/restore_harbor.sh",
@@ -23,6 +24,8 @@ REQUIRED_M2_FILES = (
 REQUIRED_M2_5_FILES = (
     ".github/workflows/ci.yml",
     "scripts/verify_backup_freshness.py",
+    "scripts/smoke_web_image.py",
+    "scripts/smoke_api_image.py",
     "deploy/systemd/harbor-backup.service",
     "deploy/systemd/harbor-backup.timer",
     "deploy/systemd/harbor-restore-drill.service",
@@ -49,11 +52,13 @@ REQUIRED_ENV_KEYS = (
     "HARBOR_COOKIE_SECURE",
     "HARBOR_MAX_UPLOAD_BYTES",
     "HARBOR_DECODE_CONCURRENCY",
+    "HARBOR_TRUSTED_PROXIES",
 )
 
 IPV4_RE = re.compile(r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b")
 PRIVATE_KEY_RE = re.compile(r"BEGIN [A-Z0-9 ]*PRIVATE KEY")
 ALLOWED_IPS = frozenset({"127.0.0.1", "0.0.0.0", "255.255.255.255", "172.16.0.0"})
+SNIPPET_INCLUDE = "include /etc/nginx/snippets/security-headers.conf;"
 
 
 def _read_text(rel_path: str, errors: list[str]) -> str:
@@ -86,6 +91,22 @@ def _extract_service_block(compose_text: str, service_name: str) -> str:
     return "\n".join(lines[start:]) if start is not None else ""
 
 
+def _check_compose_db_and_redis(text: str, errors: list[str]) -> None:
+    pg_block = _extract_service_block(text, "harbor-postgres")
+    redis_block = _extract_service_block(text, "harbor-redis")
+    for db_svc, block in (("harbor-postgres", pg_block), ("harbor-redis", redis_block)):
+        if re.search(r"^\s+ports:", block, re.MULTILINE):
+            errors.append(f"[COMPOSE] Service '{db_svc}' must not expose host ports")
+    if 'cpus: "0.75"' not in pg_block:
+        errors.append('[COMPOSE] harbor-postgres must declare cpus: "0.75"')
+    if 'cpus: "0.50"' not in redis_block:
+        errors.append('[COMPOSE] harbor-redis must declare cpus: "0.50"')
+    if "--requirepass" in redis_block:
+        errors.append("[COMPOSE] harbor-redis must not pass --requirepass in process argv")
+    if "umask 077" not in redis_block or "/tmp/redis.conf" not in redis_block:
+        errors.append("[COMPOSE] harbor-redis must write /tmp/redis.conf under umask 077")
+
+
 def _check_compose(text: str, errors: list[str]) -> None:
     if not text:
         return
@@ -93,22 +114,32 @@ def _check_compose(text: str, errors: list[str]) -> None:
         if not _extract_service_block(text, svc):
             errors.append(f"[COMPOSE] Missing service '{svc}'")
 
-    for db_svc in ("harbor-postgres", "harbor-redis"):
-        block = _extract_service_block(text, db_svc)
-        if re.search(r"^\s+ports:", block, re.MULTILINE):
-            errors.append(f"[COMPOSE] Service '{db_svc}' must not expose host ports")
+    _check_compose_db_and_redis(text, errors)
 
     api_block = _extract_service_block(text, "harbor-api")
     if "127.0.0.1:${HARBOR_API_PORT}:8080" not in api_block:
         errors.append("[COMPOSE] harbor-api must bind loopback only: 127.0.0.1:${HARBOR_API_PORT}:8080")
     if "harbor-media:/var/lib/harbor/media:rw" not in api_block:
         errors.append("[COMPOSE] harbor-api must mount harbor-media:rw")
+    if "172.16.0.0/12" not in api_block:
+        errors.append("[COMPOSE] harbor-api HARBOR_TRUSTED_PROXIES default must include 172.16.0.0/12")
 
     web_block = _extract_service_block(text, "harbor-web")
     if "harbor-media:/var/lib/harbor/media:ro" not in web_block:
         errors.append("[COMPOSE] harbor-web must mount harbor-media:ro")
+    if "../nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" not in web_block:
+        errors.append("[COMPOSE] harbor-web must mount security-headers.conf read-only")
+    if "NET_BIND_SERVICE" in web_block:
+        errors.append("[COMPOSE] harbor-web must not declare ineffective NET_BIND_SERVICE capability")
     if "harbor-net:" not in text:
         errors.append("[COMPOSE] Private bridge network harbor-net missing")
+
+
+def _check_dockerfile_api(text: str, errors: list[str]) -> None:
+    if not text:
+        return
+    if "addgroup -S -g 101 harbor" not in text or "adduser -S -u 100 -G harbor harbor" not in text:
+        errors.append("[DOCKER] Dockerfile.api must pin UID/GID 100:101 via addgroup -S -g 101 / adduser -S -u 100")
 
 
 SECRET_ENV_KEYS = (
@@ -139,6 +170,8 @@ def _check_env_example(text: str, errors: list[str]) -> None:
     for key in REQUIRED_ENV_KEYS:
         if key not in vals or not vals[key]:
             errors.append(f"[ENV] Missing or empty required key in .env.example: {key}")
+    if "172.16.0.0/12" not in vals.get("HARBOR_TRUSTED_PROXIES", ""):
+        errors.append("[ENV] HARBOR_TRUSTED_PROXIES in .env.example must include 172.16.0.0/12")
     for sec_key in SECRET_ENV_KEYS:
         val = vals.get(sec_key, "")
         if val and not _is_placeholder_secret(val):
@@ -164,7 +197,7 @@ def _extract_location_blocks(http_text: str, prefix: str) -> list[str]:
     return blocks
 
 
-def _check_nginx_and_ssot(http_text: str, errors: list[str]) -> None:
+def _check_nginx_and_ssot(http_text: str, headers_text: str, errors: list[str]) -> None:
     if not http_text:
         return
     required = (
@@ -172,6 +205,8 @@ def _check_nginx_and_ssot(http_text: str, errors: list[str]) -> None:
         "/space.html",
         "location /api/",
         "location /api/v1/public/",
+        "location /api/v1/media/",
+        "limit_req zone=harbor_media burst=120 nodelay;",
         "location /media/public/",
         "location /_private_media/",
         "internal;",
@@ -183,13 +218,16 @@ def _check_nginx_and_ssot(http_text: str, errors: list[str]) -> None:
         if token not in http_text:
             errors.append(f"[NGINX] Missing required M2 directive '{token}' in http.conf.template")
 
-    for loc_prefix in ("/assets/", "/media/public/"):
+    for loc_prefix in ("/assets/", "/media/public/", "/plates/"):
         blocks = _extract_location_blocks(http_text, loc_prefix)
         if not blocks:
             errors.append(f"[NGINX] Expected at least one location {loc_prefix} block")
         for body in blocks:
-            if "Strict-Transport-Security" not in body or "X-Content-Type-Options" not in body:
-                errors.append(f"[NGINX] {loc_prefix} location block missing re-declared security headers (P3)")
+            if SNIPPET_INCLUDE not in body:
+                errors.append(f"[NGINX] {loc_prefix} location block missing SSOT '{SNIPPET_INCLUDE}'")
+
+    if headers_text and ("Strict-Transport-Security" not in headers_text or 'X-Frame-Options "DENY"' not in headers_text):
+        errors.append("[NGINX] security-headers.conf missing HSTS or X-Frame-Options DENY")
 
     media_handler = _read_text("server/internal/api/media_handlers.go", errors)
     if media_handler and '"/_private_media/"' not in media_handler:
@@ -212,9 +250,9 @@ def _check_scripts(errors: list[str]) -> None:
         if "restore" in rel:
             if "pg_restore" not in text:
                 errors.append(f"[BACKUP] {rel} must invoke pg_restore")
-            for guard in ("HARBOR_POSTGRES_DB", "/var/lib/harbor/media", "^[a-zA-Z0-9_]+$"):
+            for guard in ("HARBOR_POSTGRES_DB", "/var/lib/harbor/media", "^[a-zA-Z0-9_]+$", "tar -tvzf", "^[lh]"):
                 if guard not in text:
-                    errors.append(f"[BACKUP] {rel} missing production-clobber guard token '{guard}'")
+                    errors.append(f"[BACKUP] {rel} missing guard token '{guard}'")
 
 
 def _check_ci_workflow(text: str, errors: list[str]) -> None:
@@ -226,6 +264,12 @@ def _check_ci_workflow(text: str, errors: list[str]) -> None:
         "scripts/verify_m1_edge.py",
         "scripts/verify_m2_stack.py",
         "scripts/verify_backup_freshness.py --self-test",
+        "scripts/verify_host_prereqs.py --self-test",
+        "scripts/smoke_web_image.py",
+        "scripts/smoke_api_image.py",
+        "scripts/verify_k8s_manifests.py",
+        "HARBOR_TEST_DATABASE_URL",
+        "HARBOR_TEST_REDIS_ADDR",
         "go -C server test -race ./...",
         "go -C server vet ./...",
         "npm --prefix web run typecheck",
@@ -234,7 +278,7 @@ def _check_ci_workflow(text: str, errors: list[str]) -> None:
     )
     for cmd in required_commands:
         if cmd not in text:
-            errors.append(f"[CI] Missing AGENTS.md verification gate in ci.yml: {cmd}")
+            errors.append(f"[CI] Missing required verification gate/contract in ci.yml: {cmd}")
     forbidden_deploy = ("ssh ", "scp ", "rsync ", "ssh-action", "ssh-agent")
     lowered = text.lower()
     for token in forbidden_deploy:
@@ -341,9 +385,14 @@ def main() -> int:
         if text:
             _check_no_leaks(rel, text, errors)
 
+    _check_dockerfile_api(contents["deploy/compose/Dockerfile.api"], errors)
     _check_compose(contents["deploy/compose/docker-compose.yml"], errors)
     _check_env_example(contents["deploy/compose/.env.example"], errors)
-    _check_nginx_and_ssot(contents["deploy/nginx/http.conf.template"], errors)
+    _check_nginx_and_ssot(
+        contents["deploy/nginx/http.conf.template"],
+        contents["deploy/nginx/security-headers.conf"],
+        errors,
+    )
     _check_scripts(errors)
     _check_ci_workflow(contents[".github/workflows/ci.yml"], errors)
     _check_backup_hardening(contents["scripts/backup_harbor.sh"], errors)
