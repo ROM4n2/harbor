@@ -15,6 +15,7 @@ docs/runbooks/*.local.md
 .dfs/
 harbor-redesign-pack/
 .agents/skills/impeccable/
+.agents/plugins/harbor-ops-ro/
 .impeccable/config.local.json
 .impeccable/questions/
 .impeccable/mocks/

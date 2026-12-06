@@ -152,4 +152,4 @@
 
 | 时间 (UTC+8) | 变更内容 | 执行命令 | 回执摘要 | 回滚方式 |
 | :----------- | :------- | :------- | :------- | :------- |
-| 待实机执行 | VPS1 初始化 `harbor_ro` 并部署 `/usr/local/bin/harbor-mcp` | 见 §2–§3 | 待仓库主人实机执行后补录 | 见 §5 |
+| 2026-12-06 19:15 | VPS1 初始化 `harbor_ro`、部署 `/usr/local/bin/harbor-mcp`（11.06 MB 静态二进制）与动态解析 `harbor-postgres` 容器 IP 的 `/usr/local/bin/harbor-mcp-stdio`（`sslmode=verify-ca`），本机配置项目级 `.agents/plugins/harbor-ops-ro/`（仅本机保留、`.gitignore` 排除） | 见 §2–§3（`/etc/harbor/mcp.env` `0600`） | `users.password_hash` 返回 `permission denied`、`DELETE artworks` 返回 `read-only transaction`、`harbor_ro_users` 可读；本机经 `ssh -T vps1` 实测全部 5 只读工具 `exit 0`、`overall_healthy=true`、`age_hours=7.84h`、日志 IP 脱敏生效 | 见 §5 |
