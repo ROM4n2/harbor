@@ -93,9 +93,21 @@ export interface GeometryManifest {
 
 export const geometryManifest = rawManifest as unknown as GeometryManifest;
 
+const DEFAULT_HARBOR_DOMAIN = 'xn--my-qc1d4t.world';
+
+function resolveHarborDomain(rawDomain?: string): string {
+  const cleaned = (rawDomain ?? '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  return cleaned || DEFAULT_HARBOR_DOMAIN;
+}
+
+const HARBOR_DOMAIN = resolveHarborDomain(import.meta.env.VITE_HARBOR_DOMAIN as string | undefined);
+
 export const HARBOR_URLS = {
-  apex: 'https://xn--my-qc1d4t.world',
-  cv: 'https://xn--my-qc1d4t.world/cv',
-  art: 'https://art.xn--my-qc1d4t.world',
-  space: 'https://space.xn--my-qc1d4t.world',
+  apex: `https://${HARBOR_DOMAIN}`,
+  cv: `https://${HARBOR_DOMAIN}/cv`,
+  art: `https://art.${HARBOR_DOMAIN}`,
+  space: `https://space.${HARBOR_DOMAIN}`,
 } as const;

@@ -7,6 +7,7 @@ import { projects } from '@/data/projects';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -894,5 +895,27 @@ describe('ArtApp (Public Partner Design Portfolio — Zero Mock Fallback)', () =
       window.dispatchEvent(new MouseEvent('pointermove', { clientY: 800 }));
     });
     expect(cursor.style.top).toBe('20%');
+  });
+
+  it('supports VITE_HARBOR_DOMAIN build-time override in geometry HARBOR_URLS with xn--my-qc1d4t.world default', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_HARBOR_DOMAIN', '');
+    const defaultMod = await import('@/shared/stage/geometry');
+    expect(defaultMod.HARBOR_URLS).toEqual({
+      apex: 'https://xn--my-qc1d4t.world',
+      cv: 'https://xn--my-qc1d4t.world/cv',
+      art: 'https://art.xn--my-qc1d4t.world',
+      space: 'https://space.xn--my-qc1d4t.world',
+    });
+
+    vi.resetModules();
+    vi.stubEnv('VITE_HARBOR_DOMAIN', 'staging.harbor.example');
+    const overrideMod = await import('@/shared/stage/geometry');
+    expect(overrideMod.HARBOR_URLS).toEqual({
+      apex: 'https://staging.harbor.example',
+      cv: 'https://staging.harbor.example/cv',
+      art: 'https://art.staging.harbor.example',
+      space: 'https://space.staging.harbor.example',
+    });
   });
 });

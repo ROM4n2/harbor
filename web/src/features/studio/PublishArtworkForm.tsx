@@ -25,6 +25,7 @@ export function PublishArtworkForm({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('视觉探索');
   const [year, setYear] = useState(String(new Date().getUTCFullYear()));
+  const [sortOrder, setSortOrder] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<ArtworkVisibility>('public');
@@ -56,6 +57,16 @@ export function PublishArtworkForm({
     formData.append('title', cleanTitle);
     formData.append('category', category.trim());
     formData.append('year', year.trim());
+    const trimmedSortOrder = sortOrder.trim();
+    if (trimmedSortOrder !== '') {
+      const parsedSort = Number(trimmedSortOrder);
+      if (!Number.isInteger(parsedSort)) {
+        setMetaDrawerOpen(true);
+        onValidationError('展墙排序权重需为整数');
+        return;
+      }
+      formData.append('sort_order', String(parsedSort));
+    }
     formData.append('description', description.trim());
     formData.append('tags', tagsText.trim());
     formData.append('visibility', visibility);
@@ -64,6 +75,7 @@ export function PublishArtworkForm({
       await onPublish(formData);
       setFile(null);
       setTitle('');
+      setSortOrder('');
       setDescription('');
       setTagsText('');
       setMetaDrawerOpen(false);
@@ -147,6 +159,18 @@ export function PublishArtworkForm({
               </label>
 
               <label className="space-y-1 text-xs">
+                <span className="font-medium text-ink-black">展墙排序权重（可选）</span>
+                <input
+                  type="number"
+                  step={1}
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                  placeholder="默认 0，越大越靠前"
+                  className="kiln-input py-1.5 font-mono text-xs"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs sm:col-span-2">
                 <span className="font-medium text-ink-black">标签（逗号分隔）</span>
                 <input
                   type="text"

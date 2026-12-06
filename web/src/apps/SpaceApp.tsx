@@ -192,8 +192,9 @@ function SpaceWorkspace() {
   const updateMutation = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: ArtworkUpdatePayload }) =>
       updateArtwork(id, patch),
-    onSuccess: async () => {
+    onSuccess: async (updated) => {
       await queryClient.invalidateQueries({ queryKey: ['space', 'artworks'] });
+      setSelectedArtwork((prev) => (prev?.id === updated.id ? updated : prev));
       setStudioError(null);
       setStudioNotice(null);
     },
@@ -205,8 +206,9 @@ function SpaceWorkspace() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteArtwork(id),
-    onSuccess: async () => {
+    onSuccess: async (deletedId) => {
       await queryClient.invalidateQueries({ queryKey: ['space', 'artworks'] });
+      setSelectedArtwork((prev) => (prev?.id === deletedId ? null : prev));
       setStudioError(null);
       setStudioNotice(null);
     },
@@ -634,15 +636,15 @@ function SpaceWorkspace() {
           <DialogHeader className="border-b border-neutral-300 pb-4">
             <div className="space-y-1">
               <p className="font-mono text-xs font-semibold tracking-[0.08em] text-cobalt-run uppercase">
-                HARBOR SPACE · PRINTS ARCHIVE
+                HARBOR SPACE · CO-CREATION PRINTS ARCHIVE
               </p>
               <DialogTitle className="text-ink-black">
                 全部作品（共 <span className="font-mono text-cobalt-run">{counts.total}</span> 件 ·
                 公开 <span className="font-mono text-cobalt-run">{counts.public}</span> · 私密{' '}
                 <span className="font-mono text-neutral-600">{counts.private}</span>）
               </DialogTitle>
-              <DialogDescription className="sr-only">
-                筛选、编辑、切换公开与私密可见性或删除已上传作品。
+              <DialogDescription className="text-xs text-neutral-600">
+                白名单两人共享策展：可编辑任意作品信息、年份与展墙排序权重，切换公开/私密或确认删除。
               </DialogDescription>
             </div>
             <DialogClose

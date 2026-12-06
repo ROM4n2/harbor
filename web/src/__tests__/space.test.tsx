@@ -187,6 +187,8 @@ describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
     });
 
     fireEvent.click(within(drawer).getByRole('button', { name: /删除.*初版草图/i }));
+    const confirmDialog = await screen.findByRole('dialog', { name: /确认删除/i });
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: /确认删除/i }));
     await waitFor(() => {
       expect(within(drawer).queryByText('初版草图')).toBeNull();
     });
@@ -406,10 +408,12 @@ describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
       expect(publishAlert.textContent).toMatch(/超出|体积/);
       expect(titleInput.value).toBe('待重试作品');
 
-      // Open library drawer and test 503 delete error
+      // Open library drawer and test 503 delete error through confirmation dialog
       fireEvent.click(container.querySelector('button[data-prints-stack="true"]')!);
       const drawer = await screen.findByRole('dialog');
       fireEvent.click(within(drawer).getByRole('button', { name: /删除.*保留的作品/i }));
+      const confirmDialog = await screen.findByRole('dialog', { name: /确认删除/i });
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: /确认删除/i }));
       await waitFor(() => {
         expect(screen.getByRole('alert').textContent).toMatch(/暂不可用|重试/);
       });
@@ -479,5 +483,303 @@ describe('SpaceApp (90-deg Overhead Curatorial Desk)', () => {
     });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(container.querySelector('[data-owner-audit-ledger="true"]')).toBeNull();
+  });
+
+  it('requires 0px delete confirmation dialog where Cancel does not send DELETE and Confirm removes artwork', async () => {
+    let deleteCalls = 0;
+    let items = [
+      {
+        id: 'art-confirm-1',
+        author_id: 'u0',
+        title: '雾海雕塑 No.07',
+        description: '测试删除二次确认',
+        category: '装置',
+        year: 2026,
+        visibility: 'public',
+        tags: ['雕塑'],
+        cover_url: '/media/public/art-confirm-1.webp',
+        sort_order: 5,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks') && method === 'GET') {
+        return jsonResponse({
+          items,
+          counts: { public: items.length, private: 0, total: items.length },
+        });
+      }
+      if (url.endsWith('/api/v1/artworks/art-confirm-1') && method === 'DELETE') {
+        deleteCalls += 1;
+        items = [];
+        return jsonResponse({ deleted_id: 'art-confirm-1' });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<SpaceApp />);
+    await waitFor(() => {
+      expect(container.querySelector('button[data-prints-stack="true"]')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('button[data-prints-stack="true"]')!);
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('雾海雕塑 No.07')).toBeTruthy();
+
+    // First click opens delete confirmation dialog with title, warning, and Cancel focused safely
+    fireEvent.click(within(drawer).getByRole('button', { name: /删除.*雾海雕塑 No\.07/i }));
+    const confirmDialog = await screen.findByRole('dialog', { name: /确认删除/i });
+    expect(within(confirmDialog).getByText(/雾海雕塑 No\.07/)).toBeTruthy();
+    expect(within(confirmDialog).getByText(/不可恢复/)).toBeTruthy();
+    const cancelBtn = within(confirmDialog).getByRole('button', { name: /^取消$/ });
+    expect(document.activeElement).toBe(cancelBtn);
+
+    // Clicking Cancel closes confirm dialog and MUST NOT fire DELETE
+    fireEvent.click(cancelBtn);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /确认删除/i })).toBeNull();
+    });
+    expect(deleteCalls).toBe(0);
+    expect(within(drawer).getByText('雾海雕塑 No.07')).toBeTruthy();
+
+    // Clicking Delete again and confirming triggers DELETE and removes item
+    fireEvent.click(within(drawer).getByRole('button', { name: /删除.*雾海雕塑 No\.07/i }));
+    const confirmDialogAgain = await screen.findByRole('dialog', { name: /确认删除/i });
+    fireEvent.click(within(confirmDialogAgain).getByRole('button', { name: /确认删除/i }));
+
+    await waitFor(() => {
+      expect(deleteCalls).toBe(1);
+      expect(within(drawer).queryByText('雾海雕塑 No.07')).toBeNull();
+    });
+  });
+
+  it('edits numeric year and sort_order via PATCH and publishes optional sort_order from Step 02', async () => {
+    const captured: {
+      patchBody: Record<string, unknown> | null;
+      sortOrderFormValue: FormDataEntryValue | null;
+    } = {
+      patchBody: null,
+      sortOrderFormValue: null,
+    };
+    let items = [
+      {
+        id: 'art-edit-1',
+        author_id: 'u0',
+        title: '混凝土展墙研究',
+        description: '由 owner 上传，partner 共创编辑',
+        category: '空间',
+        year: 2025,
+        visibility: 'public',
+        tags: ['展墙'],
+        cover_url: '/media/public/edit-1.webp',
+        sort_order: 10,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u1', username: 'partner', role: 'partner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks') && method === 'GET') {
+        return jsonResponse({
+          items,
+          counts: { public: items.length, private: 0, total: items.length },
+        });
+      }
+      if (url.endsWith('/api/v1/artworks/art-edit-1') && method === 'PATCH') {
+        captured.patchBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        items = items.map((item) =>
+          item.id === 'art-edit-1'
+            ? {
+                ...item,
+                year: Number(captured.patchBody?.year ?? item.year),
+                sort_order: Number(captured.patchBody?.sort_order ?? item.sort_order),
+              }
+            : item,
+        );
+        return jsonResponse({ item: items[0] });
+      }
+      if (url.endsWith('/api/v1/artworks') && method === 'POST') {
+        const fd = init?.body as FormData;
+        captured.sortOrderFormValue = fd.get('sort_order');
+        const created = {
+          id: 'art-pub-sort',
+          author_id: 'u1',
+          title: String(fd.get('title') ?? ''),
+          description: '',
+          category: '视觉探索',
+          year: 2026,
+          visibility: 'public',
+          tags: [],
+          cover_url: '/media/public/pub-sort.webp',
+          sort_order: Number(captured.sortOrderFormValue ?? 0),
+        };
+        items = [created, ...items];
+        return jsonResponse({ item: created }, 201);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<SpaceApp />);
+    await waitFor(() => {
+      expect(container.querySelector('[data-space-desk="true"]')).not.toBeNull();
+      expect(screen.getByText(/MAX 20 MB/i)).toBeTruthy();
+    });
+
+    // Step 01 + Step 02 optional sort_order publish
+    const fileInput = screen.getByLabelText(/选择图片文件/i) as HTMLInputElement;
+    const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'wall.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    fireEvent.change(screen.getByLabelText(/作品标题/i), { target: { value: '首屏权重新作' } });
+    fireEvent.change(screen.getByLabelText(/展墙排序/i), { target: { value: '88' } });
+    fireEvent.click(screen.getByRole('button', { name: /03\s*发布至 ART\./i }));
+
+    await waitFor(() => {
+      expect(captured.sortOrderFormValue).toBe('88');
+    });
+
+    // Open library drawer and edit owner's artwork as partner (ADR-0003 co-creation)
+    fireEvent.click(container.querySelector('button[data-prints-stack="true"]')!);
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: /编辑 混凝土展墙研究/i }));
+
+    const yearInput = within(drawer).getByLabelText(/编辑年份 混凝土展墙研究/i) as HTMLInputElement;
+    const sortInput = within(drawer).getByLabelText(/编辑排序权重 混凝土展墙研究/i) as HTMLInputElement;
+    expect(yearInput.value).toBe('2025');
+    expect(sortInput.value).toBe('10');
+
+    fireEvent.change(yearInput, { target: { value: '2024' } });
+    fireEvent.change(sortInput, { target: { value: '99' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: /保存修改/i }));
+
+    await waitFor(() => {
+      expect(captured.patchBody).not.toBeNull();
+    });
+    expect(captured.patchBody).toMatchObject({
+      year: 2024,
+      sort_order: 99,
+    });
+    expect(typeof captured.patchBody?.year).toBe('number');
+    expect(typeof captured.patchBody?.sort_order).toBe('number');
+  });
+
+  it('paginates owner audit logs when total > 50 and expands/collapses row detail JSON with truncated ip_hash', async () => {
+    const requestedAuditUrls: string[] = [];
+    const page1Log = {
+      id: 101,
+      actor_username: 'partner',
+      action: 'artwork.update',
+      target_type: 'artwork',
+      target_id: 'art-1',
+      ip_hash: 'abcdef0123456789fedcba9876543210',
+      result: 'ok',
+      detail: { author_id: 'owner-uuid-1', visibility_changed: true },
+      created_at: '2026-12-06T10:00:00Z',
+    };
+    const page2Log = {
+      id: 51,
+      actor_username: 'haoyu',
+      action: 'artwork.delete',
+      target_type: 'artwork',
+      target_id: 'art-0',
+      ip_hash: '11223344556677889900aabbccddeeff',
+      result: 'ok',
+      detail: { author_id: 'partner-uuid-2', reason: 'cleanup' },
+      created_at: '2026-12-05T09:00:00Z',
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({ user: { id: 'u0', username: 'haoyu', role: 'owner' } });
+      }
+      if (url.endsWith('/api/v1/meta/limits')) {
+        return jsonResponse(defaultLimits);
+      }
+      if (url.includes('/api/v1/artworks')) {
+        return jsonResponse({ items: [], counts: { public: 0, private: 0, total: 0 } });
+      }
+      if (url.includes('/api/v1/audit-logs')) {
+        requestedAuditUrls.push(url);
+        if (url.includes('offset=50')) {
+          return jsonResponse({
+            items: [page2Log],
+            total: 62,
+            limit: 50,
+            offset: 50,
+          });
+        }
+        return jsonResponse({
+          items: [page1Log],
+          total: 62,
+          limit: 50,
+          offset: 0,
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { container } = render(<SpaceApp />);
+    await waitFor(() => {
+      expect(container.querySelector('button[data-owner-audit-ledger="true"]')).not.toBeNull();
+    });
+
+    fireEvent.click(container.querySelector('button[data-owner-audit-ledger="true"]')!);
+    const dialog = await screen.findByRole('dialog');
+
+    await waitFor(() => {
+      expect(within(dialog).getByText('artwork.update')).toBeTruthy();
+    });
+
+    // Truncated ip_hash shown cleanly in row (full 32-char hash not jammed raw into table cell before expand)
+    expect(within(dialog).getByText('abcdef01…3210')).toBeTruthy();
+    expect(within(dialog).queryByText(/owner-uuid-1/)).toBeNull();
+
+    // Click row to expand detail JSON
+    fireEvent.click(within(dialog).getByText('artwork.update'));
+    await waitFor(() => {
+      expect(within(dialog).getByText(/owner-uuid-1/)).toBeTruthy();
+      expect(within(dialog).getByText(/"visibility_changed": true/)).toBeTruthy();
+    });
+
+    // Click row again to collapse
+    fireEvent.click(within(dialog).getByText('artwork.update'));
+    expect(within(dialog).queryByText(/"visibility_changed": true/)).toBeNull();
+
+    // Pagination: Prev disabled on page 1, Next enabled because total=62 > 50
+    const prevBtn = within(dialog).getByRole('button', { name: /上一页/i }) as HTMLButtonElement;
+    const nextBtn = within(dialog).getByRole('button', { name: /下一页/i }) as HTMLButtonElement;
+    expect(prevBtn.disabled).toBe(true);
+    expect(nextBtn.disabled).toBe(false);
+
+    fireEvent.click(nextBtn);
+    await waitFor(() => {
+      expect(within(dialog).getByText('artwork.delete')).toBeTruthy();
+    });
+    expect(requestedAuditUrls).toContain('/api/v1/audit-logs?limit=50&offset=50');
+    expect((within(dialog).getByRole('button', { name: /下一页/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(dialog).getByRole('button', { name: /上一页/i }) as HTMLButtonElement).disabled).toBe(false);
+
+    // Click row on page 2 to inspect detail
+    fireEvent.click(within(dialog).getByText('artwork.delete'));
+    await waitFor(() => {
+      expect(within(dialog).getByText(/partner-uuid-2/)).toBeTruthy();
+    });
   });
 });

@@ -1,7 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
 import type { ArtworkItem, ArtworkUpdatePayload, ArtworkVisibility } from '@/shared/types/content';
 import { Button } from '@/shared/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui/dialog';
 
 interface ArtworkEditorCardProps {
   artwork: ArtworkItem;
@@ -21,8 +28,14 @@ export function ArtworkEditorCard({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(artwork.title);
   const [category, setCategory] = useState(artwork.category);
+  const [yearText, setYearText] = useState(String(artwork.year));
+  const [sortOrderText, setSortOrderText] = useState(String(artwork.sortOrder ?? 0));
   const [description, setDescription] = useState(artwork.description);
   const [tagsText, setTagsText] = useState(artwork.tags.join(', '));
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const cancelDeleteRef = useRef<HTMLButtonElement | null>(null);
 
   const nextVisibility: ArtworkVisibility = artwork.visibility === 'public' ? 'private' : 'public';
   const toggleActionLabel = artwork.visibility === 'public' ? '转为私密' : '转为公开';
@@ -30,17 +43,41 @@ export function ArtworkEditorCard({
   const syncFieldsFromArtwork = () => {
     setTitle(artwork.title);
     setCategory(artwork.category);
+    setYearText(String(artwork.year));
+    setSortOrderText(String(artwork.sortOrder ?? 0));
     setDescription(artwork.description);
     setTagsText(artwork.tags.join(', '));
+    setEditError(null);
   };
 
   const handleSaveEdit = async () => {
     const trimmedTitle = title.trim();
-    if (!trimmedTitle) return;
+    if (!trimmedTitle) {
+      setEditError('请填写作品标题');
+      return;
+    }
+
+    const trimmedYear = yearText.trim();
+    const parsedYear = Number(trimmedYear);
+    if (!trimmedYear || !Number.isInteger(parsedYear) || parsedYear < 1900 || parsedYear > 2100) {
+      setEditError('创作年份需为 1900–2100 之间的整数');
+      return;
+    }
+
+    const trimmedSortOrder = sortOrderText.trim();
+    const parsedSortOrder = trimmedSortOrder === '' ? 0 : Number(trimmedSortOrder);
+    if (!Number.isInteger(parsedSortOrder)) {
+      setEditError('展墙排序权重需为整数');
+      return;
+    }
+
+    setEditError(null);
     try {
       await onUpdate(artwork.id, {
         title: trimmedTitle,
         category: category.trim(),
+        year: parsedYear,
+        sort_order: parsedSortOrder,
         description: description.trim(),
         tags: tagsText
           .split(',')
@@ -50,6 +87,19 @@ export function ArtworkEditorCard({
       setEditing(false);
     } catch {
       // Error surfaced by parent studioError alert; keep editor open for retry.
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleting(true);
+    try {
+      await onDelete(artwork.id);
+      setDeleteConfirmOpen(false);
+    } catch {
+      // Error surfaced by parent studioError alert; close modal so alert is immediately visible.
+      setDeleteConfirmOpen(false);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -72,6 +122,14 @@ export function ArtworkEditorCard({
       <div className="flex flex-1 flex-col justify-between space-y-3 p-4">
         {editing ? (
           <div className="space-y-2.5">
+            {editError && (
+              <p
+                role="alert"
+                className="rounded-none border border-oxide-border bg-oxide-alert-bg px-2.5 py-1.5 text-xs font-medium text-oxide-alert"
+              >
+                {editError}
+              </p>
+            )}
             <input
               type="text"
               value={title}
@@ -86,6 +144,33 @@ export function ArtworkEditorCard({
               aria-label={`编辑分类 ${artwork.title}`}
               className="kiln-input py-1.5 text-sm"
             />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1 text-[11px] font-medium text-neutral-700">
+                <span>创作年份</span>
+                <input
+                  type="number"
+                  min={1900}
+                  max={2100}
+                  step={1}
+                  value={yearText}
+                  onChange={(e) => setYearText(e.target.value)}
+                  aria-label={`编辑年份 ${artwork.title}`}
+                  className="kiln-input py-1.5 font-mono text-xs"
+                />
+              </label>
+              <label className="space-y-1 text-[11px] font-medium text-neutral-700">
+                <span>展墙排序权重</span>
+                <input
+                  type="number"
+                  step={1}
+                  value={sortOrderText}
+                  onChange={(e) => setSortOrderText(e.target.value)}
+                  aria-label={`编辑排序权重 ${artwork.title}`}
+                  placeholder="越大越靠前"
+                  className="kiln-input py-1.5 font-mono text-xs"
+                />
+              </label>
+            </div>
             <input
               type="text"
               value={tagsText}
@@ -123,7 +208,7 @@ export function ArtworkEditorCard({
             </h3>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-xs font-medium text-neutral-600">
-                {artwork.category} · {artwork.year}
+                {artwork.category} · {artwork.year} · 权重 {artwork.sortOrder ?? 0}
               </span>
               <span
                 className={
@@ -188,13 +273,59 @@ export function ArtworkEditorCard({
             size="sm"
             disabled={busy}
             aria-label={`删除 ${artwork.title}`}
-            onClick={() => void onDelete(artwork.id).catch(() => {})}
+            onClick={() => setDeleteConfirmOpen(true)}
             className="ml-auto"
           >
             <Trash2 className="h-3 w-3" /> 删除
           </Button>
         </div>
       </div>
+
+      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <DialogContent
+          layout="modal"
+          tone="cobalt"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            cancelDeleteRef.current?.focus();
+          }}
+          className="max-w-md border-ink-black bg-pure-mat text-ink-black"
+        >
+          <DialogHeader className="border-b border-neutral-200 pb-3">
+            <div className="space-y-1">
+              <p className="font-mono text-[11px] font-semibold tracking-[0.08em] text-oxide-alert uppercase">
+                HARBOR SPACE · DELETE CONFIRM
+              </p>
+              <DialogTitle className="text-xl text-ink-black">确认删除作品？</DialogTitle>
+            </div>
+          </DialogHeader>
+
+          <DialogDescription className="mt-3 text-sm leading-relaxed text-neutral-700">
+            即将永久删除作品《<span className="font-semibold text-ink-black">{artwork.title}</span>
+            》及其关联媒体文件。该操作不可恢复，删除行为将同步记入审计日志。
+          </DialogDescription>
+
+          <div className="mt-5 flex items-center justify-end gap-2 border-t border-neutral-200 pt-4">
+            <Button
+              ref={cancelDeleteRef}
+              variant="outline"
+              size="sm"
+              disabled={deleting}
+              onClick={() => setDeleteConfirmOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={busy || deleting}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {deleting ? '删除中…' : '确认删除'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </article>
   );
 }
