@@ -1,0 +1,166 @@
+# Local kind drill overrides: reduced laptop resource budgets, single-replica dev defaults,
+# IfNotPresent image pull policy for `kind load docker-image`, and localtest.me hostnames.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: harbor-config
+  namespace: harbor
+data:
+  HARBOR_DOMAIN: "harbor.localtest.me"
+  HARBOR_COOKIE_DOMAIN: "space.harbor.localtest.me"
+  HARBOR_COOKIE_SECURE: "false"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harbor-api
+  namespace: harbor
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: harbor-api
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harbor-web
+  namespace: harbor
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: harbor-web
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: harbor-postgres
+  namespace: harbor
+spec:
+  template:
+    spec:
+      containers:
+        - name: postgres
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harbor-redis
+  namespace: harbor
+spec:
+  template:
+    spec:
+      containers:
+        - name: redis
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: harbor-pgdata
+  namespace: harbor
+spec:
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: harbor-media
+  namespace: harbor
+spec:
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: harbor-api
+  namespace: harbor
+spec:
+  minReplicas: 1
+  maxReplicas: 2
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: harbor-ingress
+  namespace: harbor
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - harbor.localtest.me
+        - art.harbor.localtest.me
+        - space.harbor.localtest.me
+      secretName: harbor-kind-tls-placeholder
+  rules:
+    - host: harbor.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80
+    - host: art.harbor.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80
+    - host: space.harbor.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harbor-web
+                port:
+                  number: 80

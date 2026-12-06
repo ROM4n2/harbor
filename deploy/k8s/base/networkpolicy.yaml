@@ -1,0 +1,107 @@
+# Default-deny all Ingress traffic inside namespace harbor.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+# Allow Ingress controller namespaces (ingress-nginx / kube-system k3s Traefik) -> harbor-web:8080.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-web
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Allow harbor-web -> harbor-api:8080 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-to-api
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: harbor-web
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# Allow harbor-api -> harbor-postgres:5432 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-to-postgres
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: harbor-api
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+# Allow harbor-api -> harbor-redis:6379 only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-api-to-redis
+  namespace: harbor
+  labels:
+    app.kubernetes.io/part-of: harbor
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: harbor-redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: harbor-api
+      ports:
+        - protocol: TCP
+          port: 6379

@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: harbor
+
+# NOTE: secret.example.yaml is intentionally excluded from resources.
+# Create Secret "harbor-secrets" (and TLS Secrets) out-of-band before applying;
+# see docs/runbooks/2026-12-06-k8s-drill-runbook.md.
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - pvc.yaml
+  - postgres.yaml
+  - redis.yaml
+  - api.yaml
+  - web.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+  - hpa.yaml
