@@ -9,22 +9,47 @@ description = "Aliyun RAM AccessKey ID"
 regex = '''\bLTAI[A-Za-z0-9]{16,22}\b'''
 keywords = ["ltai"]
 
-[allowlist]
-description = "Allowlist explicit example templates, test fixtures, and hook regex literals"
+[[allowlists]]
+description = "Explicit placeholder values in example env and k8s secret templates"
+condition = "AND"
 paths = [
   '''^\.env\.example$''',
   '''^deploy/compose/\.env\.example$''',
   '''^deploy/k8s/base/secret\.example\.yaml$''',
-  '''^scripts/verify_.*\.py$''',
-  '''^server/.*_test\.go$''',
-  '''^web/.*\.test\.tsx?$''',
 ]
 regexes = [
-  '''replace-with-[a-z0-9-]+''',
-  '''change-me-[a-z0-9-]+''',
-  '''harbor-ci-test-password''',
-  '''<ALIYUN_AK_ID>''',
-  '''<ALIYUN_AK_SECRET>''',
+  '''^(?:replace-with-[a-z0-9-]+|change-me-[a-z0-9-]+|example-[a-z0-9-]+|placeholder-[a-z0-9-]+)$''',
+]
+
+[[allowlists]]
+description = "CI ephemeral PostgreSQL test service password"
+condition = "AND"
+paths = [
+  '''^\.github/workflows/ci\.yml$''',
+]
+regexes = [
+  '''^harbor-ci-test-password$''',
+]
+
+[[allowlists]]
+description = "Regex pattern definitions in pre-commit hook and repo verification scripts"
+condition = "AND"
+paths = [
+  '''^\.githooks/pre-commit$''',
+  '''^scripts/verify_.*\.py$''',
+]
+regexTarget = "line"
+regexes = [
   '''-----BEGIN \[A-Z0-9 \]\*PRIVATE KEY-----''',
   '''-----BEGIN \[A-Z \]\*PRIVATE KEY-----''',
+]
+
+[[allowlists]]
+description = "Intentional fake JWT fixture for MCP log-redaction unit test"
+condition = "AND"
+paths = [
+  '''^server/internal/mcp/server_test\.go$''',
+]
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiJ9\.secret\.sig$''',
 ]

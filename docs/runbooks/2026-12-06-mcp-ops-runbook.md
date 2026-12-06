@@ -79,9 +79,10 @@
    EOF
    sudo chmod 0600 /etc/harbor/mcp.env
    ```
-4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`、收缩 `/etc/harbor/mcp.env` 权限并创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
+4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`（保留 `/bin/sh` 以便 OpenSSH 执行 `authorized_keys` `command=`，并锁定口令禁止密码登录）、收缩 `/etc/harbor/mcp.env` 权限并创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
    ```bash
-   sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin harbor-mcp
+   sudo useradd --system --home-dir /nonexistent --shell /bin/sh harbor-mcp
+   sudo passwd -l harbor-mcp
    sudo chown root:harbor-mcp /etc/harbor /etc/harbor/mcp.env
    sudo chmod 0750 /etc/harbor && sudo chmod 0640 /etc/harbor/mcp.env
 
@@ -102,7 +103,7 @@
    # 或写入 ~harbor-mcp/.ssh/authorized_keys，每行前缀强制锁死：
    # command="/usr/local/bin/harbor-mcp-stdio",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 <MCP_PUBLIC_KEY>
    ```
-   > 若使用 `/etc/harbor/mcp-ssh/authorized_keys`，请在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 指定 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys` 并执行 `sshd -t && systemctl reload ssh`。
+   > 若使用 `/etc/harbor/mcp-ssh/authorized_keys`，请在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 配置 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys`、`ForceCommand /usr/local/bin/harbor-mcp-stdio`、`AllowTcpForwarding no`、`AllowAgentForwarding no`、`PermitTTY no`、`X11Forwarding no`，并执行 `sshd -t && systemctl reload ssh`。
 6. 单次手工协议烟测与越权拒绝验证（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
    ```bash
    printf '%s\n%s\n' \
