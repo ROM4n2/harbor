@@ -40,12 +40,16 @@
    sudo journalctl -u harbor-restore-drill.service -n 50 --no-pager
    ```
 
-## 3. 外部 HTTP 拨测与告警
+## 3. 外部 HTTP 拨测与告警（VPS2 Uptime Kuma）
 
-- 使用免费外部拨测服务（如 UptimeRobot / Better Stack）对以下端点配置 5 分钟级探测与邮件/Webhook 告警：
-  - `https://xn--my-qc1d4t.world/` 与 `https://xn--my-qc1d4t.world/cv`（期望 HTTP `200`）
-  - `https://art.xn--my-qc1d4t.world/api/v1/public/artworks`（期望 HTTP `200` 且返回 JSON）
-  - VPS1 本机健康检查端点 `http://127.0.0.1:8081/healthz` 由 Compose `healthcheck` 持续自检。
+为避免监控与被监控同生共死（单机宕机时无法发告警），在 **VPS2** 上通过 Docker Compose 部署轻量 Uptime Kuma（仅监听本机回环并经反向代理/SSH 隧道访问管理界面，严禁裸露管理端口至公网），对以下 4 个核心端点配置 60 秒级探测与通知告警（Telegram / 邮件 / Webhook）：
+
+1. **主域门户**：`https://xn--my-qc1d4t.world/` 与 `/cv`（HTTP `200`，关键字校验）
+2. **公开作品集（`art.`）**：`https://art.xn--my-qc1d4t.world/api/v1/public/artworks`（HTTP `200` 且返回 JSON，兼验静态边缘与 Go API/PG 公开查询）
+3. **私密工作台（`space.`）**：`https://space.xn--my-qc1d4t.world/`（HTTP `200`，验证子域 TLS 与 SPA 入口）
+4. **API 内部就绪探针（`/readyz`）**：`http://127.0.0.1:18080/readyz` 仅绑定 VPS1 本机回环而不对公网暴露；在 Uptime Kuma 新建 **Push** 类型监控（心跳间隔 `60s`），由 VPS1 `systemd timer` 每分钟执行 `curl -sf http://127.0.0.1:18080/readyz >/dev/null && curl -sf "<KUMA_PUSH_URL>"` 上报，避免将 `/readyz` 暴露到公网。
+
+验收方式：人为短暂停止 `harbor-web` 或 `harbor-api` 容器，确认 **1 分钟内**收到 VPS2 Uptime Kuma 告警并在恢复后收到恢复通知，将回执记入 §6 变更记录表。
 
 ## 4. 主机基础安全加固（`fail2ban` + `unattended-upgrades`）
 

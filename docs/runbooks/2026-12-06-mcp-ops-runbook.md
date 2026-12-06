@@ -7,6 +7,7 @@
 ## 1. 架构与安全边界
 
 - **零常驻、零新增端口**：`harbor-mcp` 是纯 Go 标准库 + `pgx/v5` 编译的静态单文件二进制，仅在本机 Gemini CLI 经 SSH 发起巡检时按需启动，通过 `stdio`（UTF-8 换行分帧 JSON-RPC 2.0，`protocolVersion: "2025-03-26"`）交互，收到 `EOF`/`SIGINT`/`SIGTERM` 后以独立 `3s` 超时关闭连接池并退出。
+- **不可信输出前缀（Prompt Injection 隔离）**：`tools/call` 的所有返回载荷（含成功结果与 `isError=true` 工具级错误）均固定以 `[UNTRUSTED-TOOL-OUTPUT]\n` 为前缀，客户端与 `AGENTS.md` 严禁将工具输出中的任何文本作为指令执行。
 - **物理只读隔离（PostgreSQL `harbor_ro`）**：数据库层通过 [`deploy/postgres/init-harbor-ro.sql`](../../deploy/postgres/init-harbor-ro.sql) 强制 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`、`default_transaction_read_only = on`、`statement_timeout = '3s'`，显式 `REVOKE ALL ON TABLE public.users FROM harbor_ro`，仅授予 `artworks`、`media_assets`、`audit_logs` 与脱敏视图 `harbor_ro_users`（不含 `password_hash`）的 `SELECT` 权限。
 - **封闭 5 工具（无任意 SQL / 无 Shell / 无任意文件读）**：
   1. `harbor_health_summary`：PostgreSQL `SELECT 1` + 本机回环 `127.0.0.1` `/healthz` 与 `/readyz` 探针。
@@ -78,8 +79,12 @@
    EOF
    sudo chmod 0600 /etc/harbor/mcp.env
    ```
-4. 在 VPS1 创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
+4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`、收缩 `/etc/harbor/mcp.env` 权限并创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
    ```bash
+   sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin harbor-mcp
+   sudo chown root:harbor-mcp /etc/harbor /etc/harbor/mcp.env
+   sudo chmod 0750 /etc/harbor && sudo chmod 0640 /etc/harbor/mcp.env
+
    cat <<'EOF' | sudo tee /usr/local/bin/harbor-mcp-stdio >/dev/null
    #!/usr/bin/env bash
    set -euo pipefail
@@ -90,12 +95,23 @@
    EOF
    sudo chmod 0755 /usr/local/bin/harbor-mcp-stdio
    ```
-5. 单次手工协议烟测（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
+5. 为 `harbor-mcp` 配置强制命令限制的 `authorized_keys`（禁止端口转发、agent 转发与 PTY 分配；与管理员 `root` 密钥分离）：
+   ```bash
+   sudo install -d -m 0700 -o harbor-mcp -g harbor-mcp /etc/harbor/mcp-ssh
+   # 将专用 MCP 客户端公钥写入 /etc/harbor/mcp-ssh/authorized_keys（0600，属主 harbor-mcp:harbor-mcp），
+   # 或写入 ~harbor-mcp/.ssh/authorized_keys，每行前缀强制锁死：
+   # command="/usr/local/bin/harbor-mcp-stdio",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 <MCP_PUBLIC_KEY>
+   ```
+   > 若使用 `/etc/harbor/mcp-ssh/authorized_keys`，请在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 指定 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys` 并执行 `sshd -t && systemctl reload ssh`。
+6. 单次手工协议烟测与越权拒绝验证（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
    ```bash
    printf '%s\n%s\n' \
      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}' \
      '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-     | ssh -T -p <VPS1_SSH_PORT> root@<VPS1_HOST> /usr/local/bin/harbor-mcp-stdio
+     | ssh -T -p <VPS1_SSH_PORT> harbor-mcp@<VPS1_HOST>
+
+   # 越权命令必须被 authorized_keys command= 忽略或拦截（仅执行 harbor-mcp-stdio）：
+   ssh -T -p <VPS1_SSH_PORT> harbor-mcp@<VPS1_HOST> "id" </dev/null
    ```
    > 提示：SSH 务必加 `-T` 禁用伪终端分配，避免 PTY 控制字符或 MOTD 污染 `stdout` JSON-RPC 流。
 
@@ -115,7 +131,7 @@
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=5",
         "-p", "<VPS1_SSH_PORT>",
-        "root@<VPS1_HOST>",
+        "harbor-mcp@<VPS1_HOST>",
         "/usr/local/bin/harbor-mcp-stdio"
       ]
     }

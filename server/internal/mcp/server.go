@@ -19,7 +19,15 @@ const (
 	maxLineBytes   = 1 << 20 // 1 MiB max JSON-RPC message line
 	toolTimeout    = 5 * time.Second
 	maxWriteErrMsg = "write json-rpc response"
+
+	// UntrustedToolOutputPrefix marks all MCP tools/call text payloads as
+	// untrusted data per AISVS C10 / prompt-injection defense baselines.
+	UntrustedToolOutputPrefix = "[UNTRUSTED-TOOL-OUTPUT]\n"
 )
+
+func wrapUntrustedToolOutput(text string) string {
+	return UntrustedToolOutputPrefix + text
+}
 
 type registeredTool struct {
 	def     ToolDefinition
@@ -321,7 +329,7 @@ func (s *Server) handleToolCall(ctx context.Context, req Request) Response {
 		JSONRPC: "2.0",
 		ID:      req.ID,
 		Result: CallToolResult{
-			Content: []ToolContent{{Type: "text", Text: string(encoded)}},
+			Content: []ToolContent{{Type: "text", Text: wrapUntrustedToolOutput(string(encoded))}},
 		},
 	}
 }
@@ -361,7 +369,7 @@ func (s *Server) mapToolError(id json.RawMessage, toolName string, err error) Re
 			ID:      id,
 			Result: CallToolResult{
 				IsError: true,
-				Content: []ToolContent{{Type: "text", Text: string(payload)}},
+				Content: []ToolContent{{Type: "text", Text: wrapUntrustedToolOutput(string(payload))}},
 			},
 		}
 	}
@@ -377,7 +385,7 @@ func (s *Server) mapToolError(id json.RawMessage, toolName string, err error) Re
 		ID:      id,
 		Result: CallToolResult{
 			IsError: true,
-			Content: []ToolContent{{Type: "text", Text: string(payload)}},
+			Content: []ToolContent{{Type: "text", Text: wrapUntrustedToolOutput(string(payload))}},
 		},
 	}
 }

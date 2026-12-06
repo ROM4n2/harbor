@@ -109,9 +109,13 @@ func decodeToolResult(t *testing.T, resp Response) (CallToolResult, map[string]a
 	if len(res.Content) != 1 || res.Content[0].Type != "text" {
 		t.Fatalf("expected 1 text content block, got %+v", res.Content)
 	}
+	if !strings.HasPrefix(res.Content[0].Text, UntrustedToolOutputPrefix) {
+		t.Fatalf("tool text content missing required untrusted prefix %q: %q", UntrustedToolOutputPrefix, res.Content[0].Text)
+	}
+	rawJSON := strings.TrimPrefix(res.Content[0].Text, UntrustedToolOutputPrefix)
 	var payload map[string]any
-	if err := json.Unmarshal([]byte(res.Content[0].Text), &payload); err != nil {
-		t.Fatalf("tool text content is not valid JSON: %v\ntext=%q", err, res.Content[0].Text)
+	if err := json.Unmarshal([]byte(rawJSON), &payload); err != nil {
+		t.Fatalf("tool text content after prefix is not valid JSON: %v\ntext=%q", err, res.Content[0].Text)
 	}
 	return res, payload
 }
@@ -583,4 +587,69 @@ func TestClassifyPGError_RetryableVsPermanent(t *testing.T) {
 	if got := classifyPGError("op", &pgconn.PgError{Code: "42601"}); got.Kind != ErrorKindPermanent {
 		t.Fatalf("42601 syntax error should be permanent, got %+v", got)
 	}
+}
+
+func TestMCP_UntrustedToolOutputPrefix_SuccessAndToolErrors(t *testing.T) {
+	const wantPrefix = "[UNTRUSTED-TOOL-OUTPUT]\n"
+	if UntrustedToolOutputPrefix != wantPrefix {
+		t.Fatalf("UntrustedToolOutputPrefix = %q, want %q", UntrustedToolOutputPrefix, wantPrefix)
+	}
+
+	t.Run("success_response_prefixed_valid_json", func(t *testing.T) {
+		tmp := t.TempDir()
+		srv, _ := newTestServer(t, &fakeReadOnlyDB{
+			stats: ArtworkStats{TotalArtworks: 3},
+		}, ToolsConfig{
+			APIBaseURL:       "http://127.0.0.1:18080",
+			WebHealthURL:     "http://127.0.0.1:8081/healthz",
+			BackupStatusFile: filepath.Join(tmp, "latest-status.json"),
+			NginxErrorLog:    filepath.Join(tmp, "error.log"),
+		})
+		resps, _ := runRPCRequests(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"harbor_artwork_stats","arguments":{}}}`)
+		res, payload := decodeToolResult(t, resps[0])
+		if res.IsError {
+			t.Fatalf("unexpected isError=true: %+v", payload)
+		}
+		if payload["total_artworks"] != float64(3) {
+			t.Fatalf("expected total_artworks=3, got %+v", payload)
+		}
+	})
+
+	t.Run("tool_error_retryable_prefixed_valid_json", func(t *testing.T) {
+		tmp := t.TempDir()
+		srv, _ := newTestServer(t, &fakeReadOnlyDB{
+			statsErr: &ToolError{Kind: ErrorKindRetryable, Code: "db_timeout", Message: "query timed out"},
+		}, ToolsConfig{
+			APIBaseURL:       "http://127.0.0.1:18080",
+			WebHealthURL:     "http://127.0.0.1:8081/healthz",
+			BackupStatusFile: filepath.Join(tmp, "latest-status.json"),
+			NginxErrorLog:    filepath.Join(tmp, "error.log"),
+		})
+		resps, _ := runRPCRequests(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"harbor_artwork_stats","arguments":{}}}`)
+		res, payload := decodeToolResult(t, resps[0])
+		if !res.IsError {
+			t.Fatalf("expected isError=true, got %+v", payload)
+		}
+		if payload["error_kind"] != string(ErrorKindRetryable) || payload["code"] != "db_timeout" {
+			t.Fatalf("unexpected error payload: %+v", payload)
+		}
+	})
+
+	t.Run("unexpected_error_prefixed_valid_json", func(t *testing.T) {
+		tmp := t.TempDir()
+		srv, _ := newTestServer(t, &fakeReadOnlyDB{}, ToolsConfig{
+			APIBaseURL:       "http://127.0.0.1:18080",
+			WebHealthURL:     "http://127.0.0.1:8081/healthz",
+			BackupStatusFile: filepath.Join(tmp, "latest-status.json"),
+			NginxErrorLog:    filepath.Join(tmp, "error.log"),
+		})
+		resp := srv.mapToolError(json.RawMessage("1"), "harbor_artwork_stats", errors.New("boom"))
+		res, payload := decodeToolResult(t, resp)
+		if !res.IsError {
+			t.Fatalf("expected isError=true, got %+v", payload)
+		}
+		if payload["error_kind"] != string(ErrorKindRetryable) || payload["code"] != "tool_execution_failed" {
+			t.Fatalf("unexpected error payload: %+v", payload)
+		}
+	})
 }
