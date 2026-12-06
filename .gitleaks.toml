@@ -53,3 +53,25 @@ paths = [
 regexes = [
   '''^eyJhbGciOiJIUzI1NiJ9\.secret\.sig$''',
 ]
+
+[[allowlists]]
+description = "Known non-secret test fixtures in Go unit and integration tests"
+condition = "AND"
+paths = [
+  '''^server/internal/api/(?:api|login_security)_test\.go$''',
+  '''^server/internal/config/config_test\.go$''',
+  '''^server/internal/mcp/pg_ro_integration_test\.go$''',
+]
+regexes = [
+  '''^(?:owner-pass-123|0123456789abcdef0123456789abcdef|harbor-ro-integration-pass-2026)$''',
+]
+
+[[allowlists]]
+description = "3D museum wall slot keys in ArtApp.tsx (non-secret UI identifiers)"
+condition = "AND"
+paths = [
+  '''^web/src/apps/ArtApp\.tsx$''',
+]
+regexes = [
+  '''^slot_0[12]_(?:foreground_left|midground_plinth)$''',
+]
