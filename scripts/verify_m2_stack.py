@@ -110,11 +110,29 @@ def _check_compose_db_and_redis(text: str, errors: list[str]) -> None:
 def _check_compose(text: str, errors: list[str]) -> None:
     if not text:
         return
-    for svc in ("harbor-web", "harbor-api", "harbor-postgres", "harbor-redis"):
+    for svc in ("proxy-edge", "harbor-web", "harbor-api", "harbor-postgres", "harbor-redis"):
         if not _extract_service_block(text, svc):
             errors.append(f"[COMPOSE] Missing service '{svc}'")
 
     _check_compose_db_and_redis(text, errors)
+
+    edge_block = _extract_service_block(text, "proxy-edge")
+    if edge_block:
+        for req in (
+            'user: "101:101"',
+            "no-new-privileges:true",
+            "network_mode: host",
+            "../nginx/edge.conf:/etc/nginx/nginx.conf:ro",
+            "../nginx/stream.conf.template:/etc/nginx/templates/stream.conf.template:ro",
+            "HARBOR_PROXY_SNI",
+            "HARBOR_ANYTLS_PORT",
+        ):
+            if req not in edge_block:
+                errors.append(f"[COMPOSE] proxy-edge missing required isolation/config directive: {req}")
+        if "cap_drop:" not in edge_block or "- ALL" not in edge_block:
+            errors.append("[COMPOSE] proxy-edge must drop all Linux capabilities (cap_drop: [ALL])")
+        if "depends_on:" in edge_block:
+            errors.append("[COMPOSE] proxy-edge must not depend on harbor-web/harbor-api")
 
     api_block = _extract_service_block(text, "harbor-api")
     if "127.0.0.1:${HARBOR_API_PORT}:8080" not in api_block:
@@ -129,6 +147,8 @@ def _check_compose(text: str, errors: list[str]) -> None:
         errors.append("[COMPOSE] harbor-web must mount harbor-media:ro")
     if "../nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" not in web_block:
         errors.append("[COMPOSE] harbor-web must mount security-headers.conf read-only")
+    if "stream.conf.template" in web_block:
+        errors.append("[COMPOSE] harbor-web must not mount stream.conf.template (owned by proxy-edge)")
     if "NET_BIND_SERVICE" in web_block:
         errors.append("[COMPOSE] harbor-web must not declare ineffective NET_BIND_SERVICE capability")
     if "harbor-net:" not in text:

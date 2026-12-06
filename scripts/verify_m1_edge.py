@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 REQUIRED_FILES = (
+    "deploy/nginx/edge.conf",
     "deploy/nginx/nginx.conf",
     "deploy/nginx/security-headers.conf",
     "deploy/nginx/stream.conf.template",
@@ -81,11 +82,19 @@ def _check_env_example(text: str, errors: list[str]) -> None:
             errors.append(f"[ENV] Missing or empty required key in .env.example: {req}")
 
 
-def _check_nginx_conf(text: str, errors: list[str]) -> None:
-    if not text:
-        return
-    if re.search(r"^\s*user\s+nginx\s*;", text, re.MULTILINE):
-        errors.append("[NGINX] deploy/nginx/nginx.conf must not declare redundant 'user nginx;'")
+def _check_nginx_conf(web_text: str, edge_text: str, errors: list[str]) -> None:
+    if web_text:
+        if re.search(r"^\s*user\s+nginx\s*;", web_text, re.MULTILINE):
+            errors.append("[NGINX] deploy/nginx/nginx.conf must not declare redundant 'user nginx;'")
+        if re.search(r"^\s*stream\s*\{", web_text, re.MULTILINE):
+            errors.append("[NGINX] deploy/nginx/nginx.conf must not declare 'stream {' (migrated to proxy-edge edge.conf)")
+    if edge_text:
+        if re.search(r"^\s*user\s+nginx\s*;", edge_text, re.MULTILINE):
+            errors.append("[NGINX] deploy/nginx/edge.conf must not declare redundant 'user nginx;'")
+        if "include /etc/nginx/conf.d/stream.conf;" not in edge_text or not re.search(r"^\s*stream\s*\{", edge_text, re.MULTILINE):
+            errors.append("[NGINX] deploy/nginx/edge.conf must declare stream {} including /etc/nginx/conf.d/stream.conf")
+        if re.search(r"^\s*http\s*\{", edge_text, re.MULTILINE):
+            errors.append("[NGINX] deploy/nginx/edge.conf must remain L4 stream-only (no http {} block)")
 
 
 def _check_security_headers_snippet(text: str, errors: list[str]) -> None:
@@ -212,6 +221,8 @@ def _check_compose_and_dockerfile(dockerfile: str, compose: str, errors: list[st
             errors.append("[COMPOSE] docker-compose.yml must mount Nginx config/certs read-only (:ro)")
         if "HARBOR_DOMAIN" not in compose:
             errors.append("[COMPOSE] docker-compose.yml must pass HARBOR_DOMAIN environment contract")
+        if "../nginx/edge.conf:/etc/nginx/nginx.conf:ro" not in compose:
+            errors.append("[COMPOSE] docker-compose.yml must mount edge.conf read-only into proxy-edge")
         if "../nginx/security-headers.conf:/etc/nginx/snippets/security-headers.conf:ro" not in compose:
             errors.append("[COMPOSE] docker-compose.yml must mount security-headers.conf read-only into harbor-web")
         if "NET_BIND_SERVICE" in compose:
@@ -227,7 +238,7 @@ def main() -> int:
             _check_no_secrets(rel, text, errors)
 
     _check_env_example(contents["deploy/compose/.env.example"], errors)
-    _check_nginx_conf(contents["deploy/nginx/nginx.conf"], errors)
+    _check_nginx_conf(contents["deploy/nginx/nginx.conf"], contents["deploy/nginx/edge.conf"], errors)
     _check_security_headers_snippet(contents["deploy/nginx/security-headers.conf"], errors)
     _check_stream_template(contents["deploy/nginx/stream.conf.template"], errors)
     _check_http_template(contents["deploy/nginx/http.conf.template"], errors)

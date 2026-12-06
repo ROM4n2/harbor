@@ -54,6 +54,7 @@ NEEDS = (
     Need("host", "opt/harbor/certs/db/server.key", POSTGRES, "r", "postgres needs its TLS key readable"),
     Need("host", "opt/harbor/certs/db/ca.crt", POSTGRES, "r", "postgres needs the CA bundle readable"),
     Need("host", "opt/harbor/certs/db/ca.crt", HARBOR, "r", "api needs the CA bundle for verify-full"),
+    Need("repo", "deploy/nginx/edge.conf", NGINX, "r", "bind-mounted proxy-edge config must be readable"),
     Need("repo", "deploy/nginx/nginx.conf", NGINX, "r", "bind-mounted nginx.conf must be readable"),
     Need("repo", "deploy/nginx/security-headers.conf", NGINX, "r", "security headers snippet must be readable"),
     Need("repo", "deploy/nginx/http.conf.template", NGINX, "r", "http template must be readable"),
@@ -191,6 +192,7 @@ def env_mode_regressions() -> list[str]:
     need_keys = {(n.scope, n.rel, n.actor.name, n.want) for n in NEEDS}
     required_needs = (
         ("host", "opt/harbor/certs/db/server.crt", "postgres", "r"),
+        ("repo", "deploy/nginx/edge.conf", "nginx", "r"),
         ("repo", "deploy/nginx/security-headers.conf", "nginx", "r"),
     )
     for key in required_needs:
