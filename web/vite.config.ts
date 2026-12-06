@@ -7,16 +7,16 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
+      '@': resolve(import.meta.dirname, 'src'),
     },
   },
   build: {
     outDir: 'dist',
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        art: resolve(__dirname, 'art.html'),
-        space: resolve(__dirname, 'space.html'),
+        main: resolve(import.meta.dirname, 'index.html'),
+        art: resolve(import.meta.dirname, 'art.html'),
+        space: resolve(import.meta.dirname, 'space.html'),
       },
     },
   },
