@@ -96,14 +96,14 @@
    EOF
    sudo chmod 0755 /usr/local/bin/harbor-mcp-stdio
    ```
-5. 为 `harbor-mcp` 配置强制命令限制的 `authorized_keys`（禁止端口转发、agent 转发与 PTY 分配；与管理员 `root` 密钥分离）：
+5. 为 `harbor-mcp` 配置强制命令限制的 `authorized_keys`（因账号使用 `--home-dir /nonexistent`，需统一存放在 `/etc/harbor/mcp-ssh/authorized_keys` 并通过 `sshd_config.d` 挂载；禁止端口转发、agent 转发与 PTY 分配，与管理员 `root` 密钥分离）：
    ```bash
    sudo install -d -m 0700 -o harbor-mcp -g harbor-mcp /etc/harbor/mcp-ssh
    # 将专用 MCP 客户端公钥写入 /etc/harbor/mcp-ssh/authorized_keys（0600，属主 harbor-mcp:harbor-mcp），
-   # 或写入 ~harbor-mcp/.ssh/authorized_keys，每行前缀强制锁死：
+   # 每行前缀强制锁死：
    # command="/usr/local/bin/harbor-mcp-stdio",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 <MCP_PUBLIC_KEY>
    ```
-   > 若使用 `/etc/harbor/mcp-ssh/authorized_keys`，请在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 配置 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys`、`ForceCommand /usr/local/bin/harbor-mcp-stdio`、`AllowTcpForwarding no`、`AllowAgentForwarding no`、`PermitTTY no`、`X11Forwarding no`，并执行 `sshd -t && systemctl reload ssh`。
+   > 在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 配置 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys`、`ForceCommand /usr/local/bin/harbor-mcp-stdio`、`AllowTcpForwarding no`、`AllowAgentForwarding no`、`PermitTTY no`、`X11Forwarding no`，并执行 `sshd -t && systemctl reload ssh`。
 6. 单次手工协议烟测与越权拒绝验证（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
    ```bash
    printf '%s\n%s\n' \
