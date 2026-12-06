@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -156,7 +157,7 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	if err := r.SetTrustedProxies(deps.Config.TrustedProxies); err != nil {
 		return nil, err
 	}
-	r.Use(httperr.RequestIDMiddleware(), httperr.SafeRecovery(deps.Logger), auth.RequireSameOrigin(deps.Logger))
+	r.Use(httperr.RequestIDMiddleware(), accessLogMiddleware(deps), httperr.SafeRecovery(deps.Logger), auth.RequireSameOrigin(deps.Logger))
 
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
@@ -174,7 +175,7 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	protected.Use(auth.RequireAuth(deps.Sessions, deps.Logger))
 	protected.POST("/auth/logout", logoutHandler(deps))
 	protected.POST("/auth/logout-all", logoutAllHandler(deps))
-	protected.GET("/auth/me", meHandler())
+	protected.GET("/auth/me", meHandler(deps))
 
 	protected.GET("/artworks", listAllArtworksHandler(deps))
 	protected.POST("/artworks", createArtworkHandler(deps))
@@ -187,6 +188,72 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	ownerOnly.GET("/audit-logs", listAuditLogsHandler(deps))
 
 	return r, nil
+}
+
+// clientIP extracts the real client IP using a single trust rule: forwarded headers
+// (X-Real-IP, then right-most untrusted X-Forwarded-For entry) are ONLY honored when
+// the immediate TCP peer (c.RemoteIP()) matches trustedProxies.
+func clientIP(c *gin.Context, trustedProxies []string) string {
+	remote := strings.TrimSpace(c.RemoteIP())
+	if !isTrustedProxyIP(remote, trustedProxies) {
+		return remote
+	}
+	if realIP := strings.TrimSpace(c.GetHeader("X-Real-IP")); realIP != "" {
+		if addr, err := netip.ParseAddr(realIP); err == nil {
+			return addr.Unmap().String()
+		}
+	}
+	if xff := strings.TrimSpace(c.GetHeader("X-Forwarded-For")); xff != "" {
+		parts := strings.Split(xff, ",")
+		for i := len(parts) - 1; i >= 0; i-- {
+			candidate := strings.TrimSpace(parts[i])
+			if addr, err := netip.ParseAddr(candidate); err == nil {
+				normalized := addr.Unmap().String()
+				if !isTrustedProxyIP(normalized, trustedProxies) {
+					return normalized
+				}
+			}
+		}
+	}
+	return remote
+}
+
+func isTrustedProxyIP(remote string, trustedProxies []string) bool {
+	addr, err := netip.ParseAddr(remote)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, entry := range trustedProxies {
+		entry = strings.TrimSpace(entry)
+		if prefix, err := netip.ParsePrefix(entry); err == nil {
+			if prefix.Contains(addr) {
+				return true
+			}
+			continue
+		}
+		if trusted, err := netip.ParseAddr(entry); err == nil && trusted.Unmap() == addr {
+			return true
+		}
+	}
+	return false
+}
+
+func accessLogMiddleware(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		latencyMs := float64(time.Since(start).Microseconds()) / 1000.0
+		ip := clientIP(c, deps.Config.TrustedProxies)
+		deps.Logger.Info("http access",
+			"request_id", httperr.RequestID(c),
+			"method", c.Request.Method,
+			"path", c.Request.URL.Path,
+			"status", c.Writer.Status(),
+			"latency_ms", latencyMs,
+			"ip_hash", auth.HashIP(ip, deps.IPHashSalt),
+		)
+	}
 }
 
 func readyHandler(deps Deps) gin.HandlerFunc {

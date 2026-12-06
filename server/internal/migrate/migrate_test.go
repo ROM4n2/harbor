@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"harbor/server/migrations"
 
@@ -79,22 +81,37 @@ func (r fakeRow) Scan(dest ...any) error {
 }
 
 type fakeDB struct {
-	applied  map[int64]bool
-	execSQLs []string
-	txActive bool
+	mu            sync.Mutex
+	advisoryMu    sync.Mutex
+	applied       map[int64]bool
+	execSQLs      []string
+	txActive      bool
+	upExecCount   int
+	delayOnUpExec time.Duration
 }
 
 func (f *fakeDB) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	f.mu.Lock()
 	f.execSQLs = append(f.execSQLs, sql)
 	if strings.Contains(sql, "INSERT INTO schema_migrations") && len(args) >= 1 {
 		if v, ok := args[0].(int64); ok {
 			f.applied[v] = true
 		}
 	}
+	if strings.Contains(sql, "CREATE TABLE users") {
+		f.upExecCount++
+	}
+	delay := f.delayOnUpExec
+	f.mu.Unlock()
+	if delay > 0 && strings.Contains(sql, "CREATE TABLE users") {
+		time.Sleep(delay)
+	}
 	return pgconn.CommandTag{}, nil
 }
 
 func (f *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if strings.Contains(sql, "FROM schema_migrations") && len(args) >= 1 {
 		if v, ok := args[0].(int64); ok {
 			return fakeRow{exists: f.applied[v]}
@@ -104,7 +121,9 @@ func (f *fakeDB) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 }
 
 func (f *fakeDB) Begin(ctx context.Context) (pgx.Tx, error) {
+	f.mu.Lock()
 	f.txActive = true
+	f.mu.Unlock()
 	return &fakeTx{db: f}, nil
 }
 
@@ -113,9 +132,14 @@ type fakeTx struct {
 	db        *fakeDB
 	committed bool
 	rolled    bool
+	hasLock   bool
 }
 
 func (t *fakeTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	if strings.Contains(sql, "pg_advisory_xact_lock(742819304112)") && !t.hasLock {
+		t.db.advisoryMu.Lock()
+		t.hasLock = true
+	}
 	return t.db.Exec(ctx, sql, args...)
 }
 
@@ -123,15 +147,28 @@ func (t *fakeTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row 
 	return t.db.QueryRow(ctx, sql, args...)
 }
 
+func (t *fakeTx) releaseLock() {
+	if t.hasLock {
+		t.hasLock = false
+		t.db.advisoryMu.Unlock()
+	}
+}
+
 func (t *fakeTx) Commit(_ context.Context) error {
 	t.committed = true
+	t.db.mu.Lock()
 	t.db.txActive = false
+	t.db.mu.Unlock()
+	t.releaseLock()
 	return nil
 }
 
 func (t *fakeTx) Rollback(_ context.Context) error {
 	t.rolled = true
+	t.db.mu.Lock()
 	t.db.txActive = false
+	t.db.mu.Unlock()
+	t.releaseLock()
 	return nil
 }
 
@@ -147,13 +184,56 @@ func TestApplyUpWith_Idempotent(t *testing.T) {
 	if !db.applied[1] {
 		t.Fatal("expected migration 1 to be marked applied")
 	}
-	firstExecCount := len(db.execSQLs)
+	if db.upExecCount != 1 {
+		t.Fatalf("expected UpSQL to run once, ran %d times", db.upExecCount)
+	}
+
+	// Verify advisory lock preceded both schema_migrations DDL and migration step.
+	lockCount := 0
+	for _, sql := range db.execSQLs {
+		if strings.Contains(sql, "pg_advisory_xact_lock(742819304112)") {
+			lockCount++
+		}
+	}
+	if lockCount < 2 {
+		t.Fatalf("expected pg_advisory_xact_lock(742819304112) before schema table creation and migration step; got %d locks in %v", lockCount, db.execSQLs)
+	}
 
 	if err := applyMigrations(context.Background(), db, migs); err != nil {
 		t.Fatalf("second applyMigrations failed: %v", err)
 	}
-	if len(db.execSQLs) != firstExecCount+1 {
-		// Only CREATE TABLE IF NOT EXISTS schema_migrations runs on second pass, not the migration SQL itself.
-		t.Fatalf("expected idempotent second run to skip migration SQL; execSQLs went from %d to %d", firstExecCount, len(db.execSQLs))
+	if db.upExecCount != 1 {
+		t.Fatalf("expected idempotent second run to skip migration SQL; upExecCount=%d", db.upExecCount)
+	}
+}
+
+func TestApplyMigrations_ConcurrentAdvisoryLockSerializesExecution(t *testing.T) {
+	db := &fakeDB{
+		applied:       map[int64]bool{},
+		delayOnUpExec: 25 * time.Millisecond,
+	}
+	migs := []Migration{
+		{Version: 1, Name: "init", UpSQL: "CREATE TABLE users (id uuid);", DownSQL: "DROP TABLE users;"},
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- applyMigrations(context.Background(), db, migs)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent applyMigrations error: %v", err)
+		}
+	}
+	if db.upExecCount != 1 {
+		t.Fatalf("expected UpSQL to execute exactly once under concurrency, got %d", db.upExecCount)
 	}
 }

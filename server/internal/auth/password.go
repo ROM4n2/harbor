@@ -24,6 +24,10 @@ const (
 	maxArgonThreads   uint8  = 8
 	maxArgonSaltLen          = 64
 	maxArgonHashLen          = 128
+
+	// dummyArgon2idHash matches production Argon2id parameters (m=65536, t=3, p=2, 16B salt, 32B hash)
+	// and is used to equalize login response timing for unknown or inactive accounts.
+	dummyArgon2idHash = "$argon2id$v=19$m=65536,t=3,p=2$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 )
 
 var (
@@ -68,6 +72,15 @@ func VerifyPassword(plain, encoded string) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+// VerifyDummyPassword performs a constant-time Argon2id computation matching production
+// parameters so login failures for missing or disabled accounts have comparable latency.
+func VerifyDummyPassword(plain string) {
+	if plain == "" {
+		plain = "dummy"
+	}
+	_, _ = VerifyPassword(plain, dummyArgon2idHash)
 }
 
 func parseArgon2idPHC(encoded string) (uint32, uint32, uint8, []byte, []byte, error) {

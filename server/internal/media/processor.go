@@ -71,6 +71,16 @@ func (p *Processor) Process(ctx context.Context, r io.Reader, maxBytes int64) (*
 		return nil, httperr.Internal("invalid upload byte limit", nil)
 	}
 
+	select {
+	case p.sem <- struct{}{}:
+		defer func() { <-p.sem }()
+	case <-ctx.Done():
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, httperr.ServiceUnavailable("media_decode_timeout", "image processing timed out", ctx.Err())
+		}
+		return nil, httperr.BadRequest("upload_canceled", "upload canceled", ctx.Err())
+	}
+
 	raw, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
 		return nil, httperr.BadRequest("read_upload_failed", "failed to read upload stream", err)
@@ -82,16 +92,6 @@ func (p *Processor) Process(ctx context.Context, r io.Reader, maxBytes int64) (*
 	detectedType, ok := detectSupportedMagic(raw)
 	if !ok {
 		return nil, httperr.UnsupportedMediaType("only PNG, JPEG, and WebP images are supported", nil)
-	}
-
-	select {
-	case p.sem <- struct{}{}:
-		defer func() { <-p.sem }()
-	case <-ctx.Done():
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, httperr.ServiceUnavailable("media_decode_timeout", "image processing timed out", ctx.Err())
-		}
-		return nil, httperr.BadRequest("upload_canceled", "upload canceled", ctx.Err())
 	}
 
 	if p.testHookBeforeDecode != nil {
@@ -166,7 +166,15 @@ func decodeImage(raw []byte, mime string) (image.Image, error) {
 		return webp.Decode(bytes.NewReader(raw), webp.Options{AutoRotate: true})
 	}
 	img, _, err := image.Decode(bytes.NewReader(raw))
-	return img, err
+	if err != nil {
+		return nil, err
+	}
+	if mime == "image/jpeg" {
+		if orient := parseJPEGExifOrientation(raw); orient > 1 {
+			img = applyOrientation(img, orient)
+		}
+	}
+	return img, nil
 }
 
 func encodeWebPBytes(img image.Image, quality int) ([]byte, error) {

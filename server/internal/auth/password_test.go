@@ -107,3 +107,19 @@ func TestParseArgon2idPHC_AcceptsDocumentedUpperBounds(t *testing.T) {
 		t.Fatalf("parsed salt/hash lengths = (%d,%d), want (64,128)", len(gotSalt), len(gotHash))
 	}
 }
+
+func TestVerifyDummyPassword_UsesValidProductionPHC(t *testing.T) {
+	mem, iter, threads, salt, hash, err := parseArgon2idPHC(dummyArgon2idHash)
+	if err != nil {
+		t.Fatalf("dummyArgon2idHash must be valid PHC: %v", err)
+	}
+	if mem != argonMemoryKiB || iter != argonTime || threads != argonThreads {
+		t.Fatalf("dummy params = (%d,%d,%d), want (%d,%d,%d)", mem, iter, threads, argonMemoryKiB, argonTime, argonThreads)
+	}
+	if len(salt) != argonSaltLen || len(hash) != int(argonKeyLen) {
+		t.Fatalf("dummy salt/hash lens = (%d,%d), want (%d,%d)", len(salt), len(hash), argonSaltLen, argonKeyLen)
+	}
+	// Must execute cleanly for non-empty and empty inputs without panicking.
+	VerifyDummyPassword("wrong-password")
+	VerifyDummyPassword("")
+}

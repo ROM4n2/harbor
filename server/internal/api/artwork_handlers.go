@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"harbor/server/internal/auth"
 	"harbor/server/internal/db"
@@ -18,8 +19,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	maxPatchBodyBytes    int64 = 1 << 20 // 1 MiB
+	maxArtworkListLimit        = 500
+	maxArtworkTitleRunes       = 200
+	maxArtworkDescRunes        = 4000
+	maxArtworkCatRunes         = 64
+	maxArtworkTagsCount        = 20
+	maxArtworkTagRunes         = 48
+)
+
 type artworkResponse struct {
 	ID          string    `json:"id"`
+	AuthorID    string    `json:"author_id,omitempty"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
 	Category    string    `json:"category"`
@@ -46,8 +58,71 @@ type updateArtworkRequest struct {
 	SortOrder   *int32    `json:"sort_order"`
 }
 
+func parseArtworkPagination(c *gin.Context) (int, int, bool, error) {
+	hasLimit := false
+	limit := 0
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxArtworkListLimit {
+			return 0, 0, false, httperr.BadRequest("invalid_limit", "limit must be between 1 and 500", err)
+		}
+		limit = n
+		hasLimit = true
+	}
+	offset := 0
+	if raw := strings.TrimSpace(c.Query("offset")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 {
+			return 0, 0, false, httperr.BadRequest("invalid_offset", "offset must be >= 0", err)
+		}
+		offset = n
+	}
+	return limit, offset, hasLimit, nil
+}
+
+func sliceArtworks(rows []db.Artwork, limit, offset int, hasLimit bool) []db.Artwork {
+	if offset >= len(rows) {
+		return nil
+	}
+	sliced := rows[offset:]
+	if hasLimit && limit < len(sliced) {
+		sliced = sliced[:limit]
+	}
+	return sliced
+}
+
+func validateArtworkFields(title, description, category string, tags []string) error {
+	titleRunes := utf8.RuneCountInString(title)
+	if titleRunes == 0 {
+		return httperr.BadRequest("missing_title", "title is required", nil)
+	}
+	if titleRunes > maxArtworkTitleRunes {
+		return httperr.BadRequest("invalid_title", "title must be at most 200 characters", nil)
+	}
+	if utf8.RuneCountInString(description) > maxArtworkDescRunes {
+		return httperr.BadRequest("invalid_description", "description must be at most 4000 characters", nil)
+	}
+	if utf8.RuneCountInString(category) > maxArtworkCatRunes {
+		return httperr.BadRequest("invalid_category", "category must be at most 64 characters", nil)
+	}
+	if len(tags) > maxArtworkTagsCount {
+		return httperr.BadRequest("invalid_tags", "at most 20 tags are allowed", nil)
+	}
+	for _, tag := range tags {
+		if utf8.RuneCountInString(tag) > maxArtworkTagRunes {
+			return httperr.BadRequest("invalid_tags", "each tag must be at most 48 characters", nil)
+		}
+	}
+	return nil
+}
+
 func listPublicArtworksHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limit, offset, hasLimit, pageErr := parseArtworkPagination(c)
+		if pageErr != nil {
+			httperr.WriteError(c, deps.Logger, pageErr)
+			return
+		}
 		ctx := c.Request.Context()
 		total, err := deps.Querier.CountPublicArtworks(ctx)
 		if err != nil {
@@ -59,7 +134,8 @@ func listPublicArtworksHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, classifyDBError(err))
 			return
 		}
-		items, err := hydrateArtworks(ctx, deps.Querier, rows)
+		rows = sliceArtworks(rows, limit, offset, hasLimit)
+		items, err := hydrateArtworks(ctx, deps.Querier, rows, false)
 		if err != nil {
 			httperr.WriteError(c, deps.Logger, classifyDBError(err))
 			return
@@ -75,6 +151,11 @@ func listAllArtworksHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_visibility", "visibility filter must be public or private", nil))
 			return
 		}
+		limit, offset, hasLimit, pageErr := parseArtworkPagination(c)
+		if pageErr != nil {
+			httperr.WriteError(c, deps.Logger, pageErr)
+			return
+		}
 		ctx := c.Request.Context()
 		counts, err := deps.Querier.CountArtworksByVisibility(ctx)
 		if err != nil {
@@ -86,7 +167,8 @@ func listAllArtworksHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, classifyDBError(err))
 			return
 		}
-		items, err := hydrateArtworks(ctx, deps.Querier, rows)
+		rows = sliceArtworks(rows, limit, offset, hasLimit)
+		items, err := hydrateArtworks(ctx, deps.Querier, rows, true)
 		if err != nil {
 			httperr.WriteError(c, deps.Logger, classifyDBError(err))
 			return
@@ -127,8 +209,11 @@ func createArtworkHandler(deps Deps) gin.HandlerFunc {
 		}()
 
 		title := strings.TrimSpace(c.PostForm("title"))
-		if title == "" {
-			httperr.WriteError(c, deps.Logger, httperr.BadRequest("missing_title", "title is required", nil))
+		tags := parseFormTags(c.PostForm("tags"))
+		description := strings.TrimSpace(c.PostForm("description"))
+		category := strings.TrimSpace(c.PostForm("category"))
+		if err := validateArtworkFields(title, description, category, tags); err != nil {
+			httperr.WriteError(c, deps.Logger, err)
 			return
 		}
 		visibility := strings.TrimSpace(c.PostForm("visibility"))
@@ -152,9 +237,9 @@ func createArtworkHandler(deps Deps) gin.HandlerFunc {
 
 		var sortOrder int32
 		if rawSort := strings.TrimSpace(c.PostForm("sort_order")); rawSort != "" {
-			parsedSort, err := strconv.Atoi(rawSort)
+			parsedSort, err := strconv.ParseInt(rawSort, 10, 32)
 			if err != nil {
-				httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_sort_order", "sort_order must be an integer", err))
+				httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_sort_order", "sort_order must be a 32-bit integer", err))
 				return
 			}
 			sortOrder = int32(parsedSort)
@@ -181,10 +266,6 @@ func createArtworkHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, httperr.ServiceUnavailable("media_store_error", "failed to persist uploaded media", err))
 			return
 		}
-
-		tags := parseFormTags(c.PostForm("tags"))
-		description := strings.TrimSpace(c.PostForm("description"))
-		category := strings.TrimSpace(c.PostForm("category"))
 
 		var createdArtwork db.Artwork
 		var createdAsset db.MediaAsset
@@ -234,12 +315,12 @@ func createArtworkHandler(deps Deps) gin.HandlerFunc {
 			Action:     "artwork.create",
 			TargetType: "artwork",
 			TargetID:   createdArtwork.ID.String(),
-			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
+			IPHash:     auth.HashIP(clientIP(c, deps.Config.TrustedProxies), deps.IPHashSalt),
 			Result:     "ok",
 			Detail:     map[string]any{"visibility": visibility, "title": title},
 		})
 
-		c.JSON(http.StatusCreated, gin.H{"item": toArtworkResponse(createdArtwork, &createdAsset)})
+		c.JSON(http.StatusCreated, gin.H{"item": toArtworkResponse(createdArtwork, &createdAsset, true)})
 	}
 }
 
@@ -256,8 +337,14 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxPatchBodyBytes)
 		var req updateArtworkRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				httperr.WriteError(c, deps.Logger, httperr.PayloadTooLarge("update payload exceeds size limit", err))
+				return
+			}
 			httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_json", "invalid update payload", err))
 			return
 		}
@@ -265,6 +352,7 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		var updatedArtwork db.Artwork
 		var updatedAsset db.MediaAsset
+		var existingAuthorID uuid.UUID
 		var movedOnDisk bool
 		var fromVis string
 		var toVis string
@@ -279,9 +367,7 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 				}
 				return err
 			}
-			if existing.AuthorID != sess.UserID {
-				return httperr.NotFound("artwork not found", nil)
-			}
+			existingAuthorID = existing.AuthorID
 			asset, err := q.GetMediaAssetByArtworkID(ctx, id)
 			if err != nil {
 				if isNoRows(err) {
@@ -317,7 +403,6 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 				Tags:           nextTags,
 				CoverObjectKey: moved.FullKey,
 				SortOrder:      nextSort,
-				AuthorID:       sess.UserID,
 			})
 			if err != nil {
 				return err
@@ -351,12 +436,16 @@ func updateArtworkHandler(deps Deps) gin.HandlerFunc {
 			Action:     "artwork.update",
 			TargetType: "artwork",
 			TargetID:   updatedArtwork.ID.String(),
-			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
+			IPHash:     auth.HashIP(clientIP(c, deps.Config.TrustedProxies), deps.IPHashSalt),
 			Result:     "ok",
-			Detail:     map[string]any{"visibility": toVis, "visibility_changed": visChanged},
+			Detail: map[string]any{
+				"visibility":         toVis,
+				"visibility_changed": visChanged,
+				"author_id":          existingAuthorID.String(),
+			},
 		})
 
-		c.JSON(http.StatusOK, gin.H{"item": toArtworkResponse(updatedArtwork, &updatedAsset)})
+		c.JSON(http.StatusOK, gin.H{"item": toArtworkResponse(updatedArtwork, &updatedAsset, true)})
 	}
 }
 
@@ -364,9 +453,6 @@ func applyArtworkPatch(existing db.Artwork, req updateArtworkRequest) (string, s
 	nextTitle := existing.Title
 	if req.Title != nil {
 		nextTitle = strings.TrimSpace(*req.Title)
-		if nextTitle == "" {
-			return "", "", "", 0, "", nil, 0, httperr.BadRequest("missing_title", "title must not be empty", nil)
-		}
 	}
 	nextDesc := existing.Description
 	if req.Description != nil {
@@ -394,6 +480,9 @@ func applyArtworkPatch(existing db.Artwork, req updateArtworkRequest) (string, s
 	if req.Tags != nil {
 		nextTags = cleanTags(*req.Tags)
 	}
+	if err := validateArtworkFields(nextTitle, nextDesc, nextCat, nextTags); err != nil {
+		return "", "", "", 0, "", nil, 0, err
+	}
 	nextSort := existing.SortOrder
 	if req.SortOrder != nil {
 		nextSort = *req.SortOrder
@@ -417,6 +506,7 @@ func deleteArtworkHandler(deps Deps) gin.HandlerFunc {
 		ctx := c.Request.Context()
 		var asset db.MediaAsset
 		var hasAsset bool
+		var existingAuthorID uuid.UUID
 		txErr := deps.TxRunner.WithArtworkTx(ctx, id, func(q db.Querier) error {
 			existing, err := q.GetArtworkByID(ctx, id)
 			if err != nil {
@@ -425,16 +515,14 @@ func deleteArtworkHandler(deps Deps) gin.HandlerFunc {
 				}
 				return err
 			}
-			if existing.AuthorID != sess.UserID {
-				return httperr.NotFound("artwork not found", nil)
-			}
+			existingAuthorID = existing.AuthorID
 			asset, err = q.GetMediaAssetByArtworkID(ctx, id)
 			if err == nil {
 				hasAsset = true
 			} else if !isNoRows(err) {
 				return err
 			}
-			_, err = q.DeleteArtwork(ctx, db.DeleteArtworkParams{ID: id, AuthorID: sess.UserID})
+			_, err = q.DeleteArtwork(ctx, id)
 			return err
 		})
 		if txErr != nil {
@@ -459,15 +547,18 @@ func deleteArtworkHandler(deps Deps) gin.HandlerFunc {
 			Action:     "artwork.delete",
 			TargetType: "artwork",
 			TargetID:   id.String(),
-			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
+			IPHash:     auth.HashIP(clientIP(c, deps.Config.TrustedProxies), deps.IPHashSalt),
 			Result:     "ok",
+			Detail: map[string]any{
+				"author_id": existingAuthorID.String(),
+			},
 		})
 
 		c.JSON(http.StatusOK, gin.H{"deleted_id": id.String()})
 	}
 }
 
-func hydrateArtworks(ctx context.Context, q db.Querier, rows []db.Artwork) ([]artworkResponse, error) {
+func hydrateArtworks(ctx context.Context, q db.Querier, rows []db.Artwork, includeAuthor bool) ([]artworkResponse, error) {
 	if len(rows) == 0 {
 		return []artworkResponse{}, nil
 	}
@@ -493,12 +584,12 @@ func hydrateArtworks(ctx context.Context, q db.Querier, rows []db.Artwork) ([]ar
 			copyA := a
 			assetPtr = &copyA
 		}
-		out = append(out, toArtworkResponse(r, assetPtr))
+		out = append(out, toArtworkResponse(r, assetPtr, includeAuthor))
 	}
 	return out, nil
 }
 
-func toArtworkResponse(a db.Artwork, asset *db.MediaAsset) artworkResponse {
+func toArtworkResponse(a db.Artwork, asset *db.MediaAsset, includeAuthor bool) artworkResponse {
 	tags := a.Tags
 	if tags == nil {
 		tags = []string{}
@@ -520,8 +611,14 @@ func toArtworkResponse(a db.Artwork, asset *db.MediaAsset) artworkResponse {
 		}
 	}
 
+	authorID := ""
+	if includeAuthor && a.AuthorID != uuid.Nil {
+		authorID = a.AuthorID.String()
+	}
+
 	return artworkResponse{
 		ID:          a.ID.String(),
+		AuthorID:    authorID,
 		Title:       a.Title,
 		Description: a.Description,
 		Category:    a.Category,

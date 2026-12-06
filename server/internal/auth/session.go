@@ -148,7 +148,7 @@ func (s *SessionStore) Get(ctx context.Context, sessionID string) (Session, erro
 	return sess, nil
 }
 
-// Revoke removes a single session from Redis.
+// Revoke removes a single session from Redis and synchronously removes it from the user's session set.
 func (s *SessionStore) Revoke(ctx context.Context, sessionID string) error {
 	if s.rdb == nil {
 		return errors.New("redis client is nil")
@@ -156,6 +156,26 @@ func (s *SessionStore) Revoke(ctx context.Context, sessionID string) error {
 	if strings.TrimSpace(sessionID) == "" {
 		return nil
 	}
+
+	raw, err := s.rdb.Get(ctx, sessionKey(sessionID)).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read session before revoke: %w", err)
+	}
+
+	var sess Session
+	if unmarshalErr := json.Unmarshal(raw, &sess); unmarshalErr == nil && sess.UserID != uuid.Nil {
+		pipe := s.rdb.TxPipeline()
+		pipe.Del(ctx, sessionKey(sessionID))
+		pipe.SRem(ctx, userSessionsKey(sess.UserID), sessionID)
+		if _, err := pipe.Exec(ctx); err != nil {
+			return fmt.Errorf("revoke session in redis: %w", err)
+		}
+		return nil
+	}
+
 	if err := s.rdb.Del(ctx, sessionKey(sessionID)).Err(); err != nil {
 		return fmt.Errorf("delete session from redis: %w", err)
 	}

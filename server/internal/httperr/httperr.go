@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"regexp"
 	"runtime/debug"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,6 +16,8 @@ import (
 )
 
 const requestIDContextKey = "harbor_request_id"
+
+var validRequestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // ErrorClass distinguishes permanent client failures, retryable dependencies, and internal bugs.
 type ErrorClass string
@@ -105,8 +107,8 @@ func Internal(msg string, err error) *AppError {
 // RequestIDMiddleware attaches a sanitized or newly generated X-Request-ID to every request.
 func RequestIDMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		reqID := strings.TrimSpace(c.GetHeader("X-Request-ID"))
-		if reqID == "" || len(reqID) > 128 {
+		reqID := c.GetHeader("X-Request-ID")
+		if !validRequestIDPattern.MatchString(reqID) {
 			reqID = uuid.NewString()
 		}
 		c.Set(requestIDContextKey, reqID)

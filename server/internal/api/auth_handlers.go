@@ -1,8 +1,8 @@
 package api
 
 import (
+	"errors"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -13,48 +13,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	maxLoginBodyBytes int64 = 64 << 10 // 64 KiB
+	maxPasswordBytes        = 256
+)
+
 type loginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
-// loginClientIP prefers the proxy-overwritten X-Real-IP; inside the trusted proxy chain the
-// direct peer is used instead of client-controlled X-Forwarded-For when that header is absent.
-func loginClientIP(c *gin.Context, trustedProxies []string) string {
-	if realIP := strings.TrimSpace(c.GetHeader("X-Real-IP")); realIP != "" {
-		return realIP
-	}
-	remote := strings.TrimSpace(c.RemoteIP())
-	if isTrustedProxyIP(remote, trustedProxies) {
-		return remote
-	}
-	return c.ClientIP()
-}
-
-func isTrustedProxyIP(remote string, trustedProxies []string) bool {
-	addr, err := netip.ParseAddr(remote)
-	if err != nil {
-		return false
-	}
-	for _, entry := range trustedProxies {
-		entry = strings.TrimSpace(entry)
-		if prefix, err := netip.ParsePrefix(entry); err == nil {
-			if prefix.Contains(addr) {
-				return true
-			}
-			continue
-		}
-		if trusted, err := netip.ParseAddr(entry); err == nil && trusted == addr {
-			return true
-		}
-	}
-	return false
-}
-
 func loginHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLoginBodyBytes)
 		var req loginRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				httperr.WriteError(c, deps.Logger, httperr.PayloadTooLarge("login payload exceeds size limit", err))
+				return
+			}
 			httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_json", "invalid login payload", err))
 			return
 		}
@@ -63,8 +41,12 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, httperr.BadRequest("missing_credentials", "username and password are required", nil))
 			return
 		}
+		if len(req.Password) > maxPasswordBytes {
+			httperr.WriteError(c, deps.Logger, httperr.BadRequest("invalid_credentials_length", "password exceeds maximum allowed length", nil))
+			return
+		}
 
-		loginIP := loginClientIP(c, deps.Config.TrustedProxies)
+		loginIP := clientIP(c, deps.Config.TrustedProxies)
 		ipHash := auth.HashIP(loginIP, deps.IPHashSalt)
 		limitKey := loginIP + ":" + username
 
@@ -107,6 +89,7 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 		user, err := deps.Querier.GetUserByUsername(c.Request.Context(), username)
 		if err != nil {
 			if isNoRows(err) {
+				auth.VerifyDummyPassword(req.Password)
 				recordAuditBestEffort(c, deps, auth.AuditEntry{
 					Action:     "auth.login",
 					TargetType: "user",
@@ -122,6 +105,7 @@ func loginHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if !user.IsActive {
+			auth.VerifyDummyPassword(req.Password)
 			recordAuditBestEffort(c, deps, auth.AuditEntry{
 				Action:     "auth.login",
 				TargetType: "user",
@@ -197,7 +181,7 @@ func logoutHandler(deps Deps) gin.HandlerFunc {
 			Action:     "auth.logout",
 			TargetType: "session",
 			TargetID:   sess.UserID.String(),
-			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
+			IPHash:     auth.HashIP(clientIP(c, deps.Config.TrustedProxies), deps.IPHashSalt),
 			Result:     "ok",
 		})
 		c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -221,18 +205,18 @@ func logoutAllHandler(deps Deps) gin.HandlerFunc {
 			Action:     "auth.logout_all",
 			TargetType: "user",
 			TargetID:   sess.UserID.String(),
-			IPHash:     auth.HashIP(c.ClientIP(), deps.IPHashSalt),
+			IPHash:     auth.HashIP(clientIP(c, deps.Config.TrustedProxies), deps.IPHashSalt),
 			Result:     "ok",
 		})
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
 
-func meHandler() gin.HandlerFunc {
+func meHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		sess, ok := auth.CurrentSession(c)
 		if !ok {
-			c.AbortWithStatus(http.StatusUnauthorized)
+			httperr.WriteError(c, deps.Logger, httperr.Unauthorized("authentication required", nil))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{

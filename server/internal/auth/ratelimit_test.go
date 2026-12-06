@@ -51,6 +51,9 @@ func TestLoginLimiter_SlidingWindowAndRecovery(t *testing.T) {
 }
 
 func TestUsernameLoginLimiterSeparateNamespaceAndThreshold(t *testing.T) {
+	if UsernameLoginMaxAttempts != 25 {
+		t.Fatalf("UsernameLoginMaxAttempts = %d, want 25", UsernameLoginMaxAttempts)
+	}
 	_, rdb := newTestRedis(t)
 	userLimiter := NewUsernameLoginLimiter(rdb)
 	ipLimiter := NewLoginLimiter(rdb, 5, time.Minute)

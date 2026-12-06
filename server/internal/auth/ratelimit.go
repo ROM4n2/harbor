@@ -37,7 +37,7 @@ return {1, 0}
 
 const (
 	// UsernameLoginMaxAttempts is the global per-username failure quota across all source IPs.
-	UsernameLoginMaxAttempts = 10
+	UsernameLoginMaxAttempts = 25
 	usernameLoginWindow      = 15 * time.Minute
 	loginKeyPrefix           = "harbor:rl:login:"
 	usernameLoginKeyPrefix   = "harbor:rl:login:user:"

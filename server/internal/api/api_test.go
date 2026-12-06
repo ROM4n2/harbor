@@ -8,12 +8,12 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -180,17 +180,32 @@ func (m *memRepo) GetArtworkByID(_ context.Context, id uuid.UUID) (db.Artwork, e
 	return a, nil
 }
 
+func sortArtworks(items []db.Artwork) {
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].SortOrder != items[j].SortOrder {
+			return items[i].SortOrder > items[j].SortOrder
+		}
+		if !items[i].CreatedAt.Time.Equal(items[j].CreatedAt.Time) {
+			return items[i].CreatedAt.Time.After(items[j].CreatedAt.Time)
+		}
+		return items[i].ID.String() > items[j].ID.String()
+	})
+}
+
 func (m *memRepo) ListPublicArtworks(_ context.Context) ([]db.Artwork, error) {
+	defer m.lock()()
 	var out []db.Artwork
 	for _, a := range m.artworks {
 		if a.Visibility == "public" {
 			out = append(out, a)
 		}
 	}
+	sortArtworks(out)
 	return out, nil
 }
 
 func (m *memRepo) CountPublicArtworks(_ context.Context) (int64, error) {
+	defer m.lock()()
 	var n int64
 	for _, a := range m.artworks {
 		if a.Visibility == "public" {
@@ -208,6 +223,7 @@ func (m *memRepo) ListAllArtworks(_ context.Context, vis string) ([]db.Artwork, 
 			out = append(out, a)
 		}
 	}
+	sortArtworks(out)
 	return out, nil
 }
 
@@ -231,7 +247,7 @@ func (m *memRepo) UpdateArtwork(_ context.Context, arg db.UpdateArtworkParams) (
 		return db.Artwork{}, errors.New("simulated update failure")
 	}
 	a, ok := m.artworks[arg.ID]
-	if !ok || a.AuthorID != arg.AuthorID {
+	if !ok {
 		return db.Artwork{}, errors.New("no rows in result set")
 	}
 	a.Title = arg.Title
@@ -247,14 +263,14 @@ func (m *memRepo) UpdateArtwork(_ context.Context, arg db.UpdateArtworkParams) (
 	return a, nil
 }
 
-func (m *memRepo) DeleteArtwork(_ context.Context, arg db.DeleteArtworkParams) (db.Artwork, error) {
-	a, ok := m.artworks[arg.ID]
-	if !ok || a.AuthorID != arg.AuthorID {
+func (m *memRepo) DeleteArtwork(_ context.Context, id uuid.UUID) (db.Artwork, error) {
+	a, ok := m.artworks[id]
+	if !ok {
 		return db.Artwork{}, errors.New("no rows in result set")
 	}
-	delete(m.artworks, arg.ID)
+	delete(m.artworks, id)
 	for mid, ma := range m.media {
-		if ma.ArtworkID == arg.ID {
+		if ma.ArtworkID == id {
 			delete(m.media, mid)
 		}
 	}
@@ -368,12 +384,30 @@ func (m *memRepo) CountAuditLogs(_ context.Context) (int64, error) {
 	return int64(len(m.audits)), nil
 }
 
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (sb *syncBuffer) Write(p []byte) (int, error) {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	return sb.buf.Write(p)
+}
+
+func (sb *syncBuffer) String() string {
+	sb.mu.Lock()
+	defer sb.mu.Unlock()
+	return sb.buf.String()
+}
+
 type testStack struct {
 	router http.Handler
 	repo   *memRepo
 	mr     *miniredis.Miniredis
 	store  *media.LocalStore
 	cfg    config.Config
+	logs   *syncBuffer
 }
 
 func newTestStack(t *testing.T) *testStack {
@@ -401,6 +435,7 @@ func newTestStack(t *testing.T) *testStack {
 		SessionTTL:        time.Hour,
 		LoginMaxAttempts:  3,
 		LoginWindow:       15 * time.Minute,
+		TrustedProxies:    []string{"127.0.0.1", "::1", "172.16.0.0/12"},
 	}
 
 	repo := newMemRepo()
@@ -421,7 +456,8 @@ func newTestStack(t *testing.T) *testStack {
 	limiter := auth.NewLoginLimiter(rdb, cfg.LoginMaxAttempts, cfg.LoginWindow)
 	usernameLimiter := auth.NewUsernameLoginLimiter(rdb)
 	proc := media.NewProcessor(cfg.DecodeConcurrency, "")
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	logs := &syncBuffer{}
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
 
 	router := NewRouter(Deps{
 		Config:          cfg,
@@ -452,7 +488,7 @@ func newTestStack(t *testing.T) *testStack {
 		router.ServeHTTP(w, req)
 	})
 
-	return &testStack{router: handler, repo: repo, mr: mr, store: store, cfg: cfg}
+	return &testStack{router: handler, repo: repo, mr: mr, store: store, cfg: cfg, logs: logs}
 }
 
 func samplePNG(t *testing.T) []byte {
@@ -859,63 +895,4 @@ func artworksForUser(t *testing.T, st *testStack, cookie *http.Cookie) []artwork
 		t.Fatal(err)
 	}
 	return resp.Items
-}
-
-func TestAPI_IDORCrossAccountUpdateAndDeleteRejected(t *testing.T) {
-	st := newTestStack(t)
-	partnerCookie := loginCookie(t, st.router, "partner_user", "partner-pass-123")
-	ownerCookie := loginCookie(t, st.router, "owner_user", "owner-pass-123")
-
-	ownerArtwork := uploadArtwork(t, st, ownerCookie, "Owner Secret", "private")
-	before := artworksForUser(t, st, ownerCookie)
-	if len(before) != 1 || before[0].ID != ownerArtwork.ID || before[0].Title != "Owner Secret" || before[0].Visibility != "private" {
-		t.Fatalf("unexpected owner artwork baseline: %+v", before)
-	}
-
-	reqPatch := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+ownerArtwork.ID,
-		bytes.NewReader([]byte(`{"visibility":"public","title":"hijacked"}`)))
-	reqPatch.Header.Set("Content-Type", "application/json")
-	reqPatch.AddCookie(partnerCookie)
-	wPatch := httptest.NewRecorder()
-	st.router.ServeHTTP(wPatch, reqPatch)
-	if wPatch.Code != http.StatusNotFound {
-		t.Fatalf("cross-account PATCH got %d, want 404 body=%s", wPatch.Code, wPatch.Body.String())
-	}
-
-	afterPatch := artworksForUser(t, st, ownerCookie)
-	if len(afterPatch) != 1 || afterPatch[0].Title != "Owner Secret" || afterPatch[0].Visibility != "private" {
-		t.Fatalf("cross-account PATCH mutated owner artwork: %+v", afterPatch)
-	}
-	privFiles, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
-	pubFiles, _ := filepath.Glob(filepath.Join(st.cfg.MediaRoot, "public", "*.webp"))
-	if len(privFiles) != 2 || len(pubFiles) != 0 {
-		t.Fatalf("cross-account PATCH moved media: priv=%d pub=%d", len(privFiles), len(pubFiles))
-	}
-
-	reqDel := httptest.NewRequest(http.MethodDelete, "/api/v1/artworks/"+ownerArtwork.ID, nil)
-	reqDel.AddCookie(partnerCookie)
-	wDel := httptest.NewRecorder()
-	st.router.ServeHTTP(wDel, reqDel)
-	if wDel.Code != http.StatusNotFound {
-		t.Fatalf("cross-account DELETE got %d, want 404 body=%s", wDel.Code, wDel.Body.String())
-	}
-
-	afterDel := artworksForUser(t, st, ownerCookie)
-	if len(afterDel) != 1 || afterDel[0].ID != ownerArtwork.ID {
-		t.Fatalf("cross-account DELETE removed owner artwork: %+v", afterDel)
-	}
-	privFiles, _ = filepath.Glob(filepath.Join(st.cfg.MediaRoot, "private", "*.webp"))
-	if len(privFiles) != 2 {
-		t.Fatalf("cross-account DELETE removed media: priv=%d", len(privFiles))
-	}
-
-	reqUnknown := httptest.NewRequest(http.MethodPatch, "/api/v1/artworks/"+uuid.NewString(),
-		bytes.NewReader([]byte(`{"title":"x"}`)))
-	reqUnknown.Header.Set("Content-Type", "application/json")
-	reqUnknown.AddCookie(partnerCookie)
-	wUnknown := httptest.NewRecorder()
-	st.router.ServeHTTP(wUnknown, reqUnknown)
-	if wUnknown.Code != http.StatusNotFound {
-		t.Fatalf("unknown artwork PATCH got %d, want 404", wUnknown.Code)
-	}
 }
