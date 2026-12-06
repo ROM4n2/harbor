@@ -56,6 +56,6 @@
 
 | 文档 | 主题 | 状态 |
 |---|---|---|
-| [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 已闭环：P1/P3 修复于 #6，P2 修复于 #7 |
+| [`2026-12-04-harbor-security-audit.md`](reports/2026-12-04-harbor-security-audit.md) | 前后端全栈安全审计（18 项发现） | 已全部闭环：P1 修复于 #6，P2 修复于 #7，P3 #15–#18 已于 2026-12-06 代码复核确认闭环 |
 | [`2026-12-04-p2-hardening-incident-review.md`](reports/2026-12-04-p2-hardening-incident-review.md) | P2 加固上线中断事故复盘（5 个运行时前提阻塞） | 已闭环：镜像 smoke + 宿主前置体检已落地 |
 | [`2026-12-06-harbor-security-defense-research.md`](reports/2026-12-06-harbor-security-defense-research.md) | 开发→运维全链路分层布防调研（21 项采纳 / 6 项试用 / 13 项暂缓） | 已裁决：公开+Apache-2.0（ADR-0004），全量采纳 P0+P1+P2 |

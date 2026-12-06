@@ -1,0 +1,44 @@
+Harbor
+Copyright 2026 Haoyu (ROM4n2)
+
+This product includes software licensed under the Apache License, Version 2.0
+(see LICENSE).
+
+================================================================================
+Reserved Rights — Visual Media & Personal Portfolio Copy (All Rights Reserved)
+================================================================================
+
+The Apache License, Version 2.0 applies to the Harbor source code, scripts,
+deployment templates, and technical documentation in this repository. It does NOT
+grant any license to the following personal visual assets or biographical copy,
+for which all rights are reserved by the copyright owner:
+
+1. Architectural photographic plates under `web/public/plates/`:
+   - web/public/plates/home-desktop.webp
+   - web/public/plates/home-mobile.webp
+   - web/public/plates/cv-desktop.webp
+   - web/public/plates/art-desktop.webp
+   - web/public/plates/space-desktop.webp
+
+2. Personal portfolio, biography, and project narrative copy under `web/src/data/`:
+   - web/src/data/profile.ts
+   - web/src/data/projects.ts
+
+You may fork or reuse the Harbor codebase under Apache-2.0, provided you replace
+the reserved plates and personal data files above with your own assets and copy
+when publishing derivative deployments.
+
+================================================================================
+Third-Party Font Attributions (SIL Open Font License 1.1)
+================================================================================
+
+This repository redistributes the following self-hosted font binaries under
+`web/src/assets/fonts/` (documented in `web/src/assets/PROVENANCE.md`), licensed
+under the SIL Open Font License, Version 1.1:
+
+- Barlow Condensed (weights 500 and 700: `barlow-condensed-*.woff2`)
+  License: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)
+
+- JetBrains Mono (variable weights 400-600: `jetbrains-mono-*.woff2`)
+  Copyright 2020 JetBrains s.r.o.
+  License: SIL Open Font License 1.1 (https://scripts.sil.org/OFL)

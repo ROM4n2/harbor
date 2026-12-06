@@ -23,9 +23,9 @@ Harbor 仓库当前为私有（`github.com/ROM4n2/harbor`，匿名访问 404）�
 |---|---|---|
 | F1 | 全历史密钥扫描（gitleaks `--log-opts=--all` + trufflehog `--only-verified`） | 零命中，或命中项已轮换并记录豁免 |
 | F2 | 历史出现过的口令/私钥全部轮换 | 轮换回执入 runbook |
-| F3 | 提交身份改用 GitHub noreply；决定是否重写历史 | `git log --format=%ae` 无个人邮箱 |
+| F3 | 提交身份改用 GitHub noreply；历史重写裁决 | 新提交使用 GitHub noreply；仓库主人于 2026-12-06 裁决保留既有历史提交与作者邮箱，不执行 `git filter-repo` 重写（豁免原“无个人邮箱”条款） |
 | F4 | `LICENSE` + `NOTICE` + `SECURITY.md`（含私密漏洞上报入口与时限） | 文件入库，门禁通过 |
-| F5 | 媒体资产（`web/public/plates/*.webp`）与文案的授权意图书面确认 | 记录在 NOTICE 或 ADR 附录 |
+| F5 | 媒体资产（`web/public/plates/*.webp`）与个人文案（`web/src/data/`）的授权意图 | 已书面确认：代码 Apache-2.0，底板图片与个人文案保留所有权利（All Rights Reserved），自托管字体保留 SIL OFL 1.1（见 `NOTICE`） |
 
 ## 备选方案（已否决）
 
@@ -43,7 +43,7 @@ Harbor 仓库当前为私有（`github.com/ROM4n2/harbor`，匿名访问 404）�
 **负面 / 代价（须承认）**
 - **不可逆**：代码、历史与配置一旦公开，fork 与缓存无法撤回。
 - **失去"不可见性"这层非控制性屏障**：攻击者可读到精确的 Nginx/Compose/限流/角色设计；缓解是"密钥不落仓库 + 纵深防御"，而非隐藏。
-- **提交历史中的作者邮箱会公开**（当前 `beianderen@gmail.com`），须按 F3 处置。
+- **提交历史中的作者邮箱会公开**（当前 `beianderen@gmail.com`）：仓库主人于 2026-12-06 裁决保留既有历史而不运行 `git filter-repo` 重写，后续新提交改用 GitHub noreply 邮箱。
 - **新增治理负担**：Issue/PR/漏洞报告需要响应；`.github/workflows/**` 需 CODEOWNERS 与分支保护，否则外部 PR 可改 CI。
 - Apache-2.0 允许商业使用与再分发（含专利授权），与"禁止商用"诉求不兼容；本项目接受。
 
