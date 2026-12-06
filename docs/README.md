@@ -38,6 +38,8 @@
 | [`2026-12-03-m2-5-ops-runbook.md`](runbooks/2026-12-03-m2-5-ops-runbook.md) | M2.5 轻量生产化运维（备份/恢复演练/拨测/fail2ban） |
 | [`2026-12-04-harbor-redesign-deploy-runbook.md`](runbooks/2026-12-04-harbor-redesign-deploy-runbook.md) | 视觉重构与前端上线（最新部署记录） |
 | [`2026-12-04-p2-hardening-rollout-runbook.md`](runbooks/2026-12-04-p2-hardening-rollout-runbook.md) | P2 安全加固上线（非 root 容器、DB TLS、口令轮换） |
+| [`2026-12-06-k8s-drill-runbook.md`](runbooks/2026-12-06-k8s-drill-runbook.md) | M4 云原生 `deploy/k8s/` 本地 `kind` 与 VPS2 演练手册 |
+| [`2026-12-06-mcp-ops-runbook.md`](runbooks/2026-12-06-mcp-ops-runbook.md) | M5 零常驻只读运维 MCP（`harbor-mcp`）与 PostgreSQL `harbor_ro` 部署手册 |
 
 <details>
 <summary>归档（runbooks/archive/）</summary>
