@@ -9,6 +9,7 @@
 | [`2026-12-02-harbor-requirements.md`](specs/2026-12-02-harbor-requirements.md) | 用户原话、点选倾向与事实交接（真相源） | 生效 |
 | [`2026-12-02-harbor-design.md`](specs/2026-12-02-harbor-design.md) | 系统总体设计规格书 | APPROVED |
 | [`2026-12-03-harbor-redesign-spec.md`](specs/2026-12-03-harbor-redesign-spec.md) | 全站建筑底图 0px 视觉重构施工规格 | 生效（12-04 已按此上线） |
+| [`2026-12-06-harbor-wave1-design.md`](specs/2026-12-06-harbor-wave1-design.md) | Wave 1 安全/代码/工作室收口、k8s 演练与只读 MCP 五泳道设计规格 | APPROVED |
 
 <details>
 <summary>归档（specs/archive/）</summary>
@@ -25,6 +26,7 @@
 |---|---|---|
 | [`0001-harbor-architecture.md`](adr/0001-harbor-architecture.md) | 总体架构、端口复用、技术栈与单机/k8s 边界 | accepted（由 ADR-0002 修订） |
 | [`0002-harbor-post-m2-evolution.md`](adr/0002-harbor-post-m2-evolution.md) | 后 M2 演进、前端分层、实时选型、轻量生产化与 MCP 边界 | accepted |
+| [`0003-harbor-wave1-co-creation-and-platform.md`](adr/0003-harbor-wave1-co-creation-and-platform.md) | Wave 1 五泳道并行边界、`space.` 共创权限豁免与只读 MCP 形态 | accepted |
 
 索引见 [`adr/README.md`](adr/README.md)。
 
