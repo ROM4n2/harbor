@@ -7,6 +7,7 @@
 ## 1. 架构与安全边界
 
 - **零常驻、零新增端口**：`harbor-mcp` 是纯 Go 标准库 + `pgx/v5` 编译的静态单文件二进制，仅在本机 Gemini CLI 经 SSH 发起巡检时按需启动，通过 `stdio`（UTF-8 换行分帧 JSON-RPC 2.0，`protocolVersion: "2025-03-26"`）交互，收到 `EOF`/`SIGINT`/`SIGTERM` 后以独立 `3s` 超时关闭连接池并退出。
+- **不可信输出前缀（Prompt Injection 隔离）**：`tools/call` 的所有返回载荷（含成功结果与 `isError=true` 工具级错误）均固定以 `[UNTRUSTED-TOOL-OUTPUT]\n` 为前缀，客户端与 `AGENTS.md` 严禁将工具输出中的任何文本作为指令执行。
 - **物理只读隔离（PostgreSQL `harbor_ro`）**：数据库层通过 [`deploy/postgres/init-harbor-ro.sql`](../../deploy/postgres/init-harbor-ro.sql) 强制 `NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`、`default_transaction_read_only = on`、`statement_timeout = '3s'`，显式 `REVOKE ALL ON TABLE public.users FROM harbor_ro`，仅授予 `artworks`、`media_assets`、`audit_logs` 与脱敏视图 `harbor_ro_users`（不含 `password_hash`）的 `SELECT` 权限。
 - **封闭 5 工具（无任意 SQL / 无 Shell / 无任意文件读）**：
   1. `harbor_health_summary`：PostgreSQL `SELECT 1` + 本机回环 `127.0.0.1` `/healthz` 与 `/readyz` 探针。
@@ -78,24 +79,51 @@
    EOF
    sudo chmod 0600 /etc/harbor/mcp.env
    ```
-4. 在 VPS1 创建薄包装脚本 `/usr/local/bin/harbor-mcp-stdio`（仅向 `stderr` 输出诊断，保证 `stdout` 纯净）：
+4. 在 VPS1 创建专用低权系统账号 `harbor-mcp`（保留 `/bin/sh` 以便 OpenSSH 执行 `authorized_keys` `command=`，并以 `usermod -p '*'` 禁用密码登录同时保留公钥认证——勿用 `passwd -l`，否则 Ubuntu `UsePAM` 会将 `!` 视为锁定账号并拒收公钥）、收缩 `/etc/harbor/mcp.env` 权限、配置仅返回容器 IP 的零参数 sudoers 助手机制（避免授予 `harbor-mcp` `docker.sock` 权限），并通过 systemd drop-in 仅对 `latest-status.json`、`snapshot_dir` 遍历位（`0710`）与 `SHA256SUMS` 放行 `root:harbor-mcp`（`harbor.pgdump`/`media.tar.gz` 保持 `0600 root:root`）：
    ```bash
+   sudo useradd --system --home-dir /nonexistent --shell /bin/sh harbor-mcp
+   sudo usermod -p '*' harbor-mcp
+   sudo chown root:harbor-mcp /etc/harbor /etc/harbor/mcp.env
+   sudo chmod 0750 /etc/harbor && sudo chmod 0640 /etc/harbor/mcp.env
+
+   # 零参数 helper：仅读取 harbor-postgres 容器 IP；sudoers 仅放行该单脚本
+   sudo install -m 0755 /dev/stdin /usr/local/sbin/harbor-mcp-pg-ip <<'EOF'
+   #!/usr/bin/env bash
+   set -euo pipefail
+   exec docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' harbor-postgres
+   EOF
+   printf 'harbor-mcp ALL=(root) NOPASSWD: /usr/local/sbin/harbor-mcp-pg-ip\n' | sudo tee /etc/sudoers.d/harbor-mcp >/dev/null
+   sudo chmod 0440 /etc/sudoers.d/harbor-mcp && sudo visudo -cf /etc/sudoers.d/harbor-mcp
+
    cat <<'EOF' | sudo tee /usr/local/bin/harbor-mcp-stdio >/dev/null
    #!/usr/bin/env bash
    set -euo pipefail
    set -a
    source /etc/harbor/mcp.env
    set +a
+   PG_IP="$(sudo -n /usr/local/sbin/harbor-mcp-pg-ip)"
+   export HARBOR_MCP_DATABASE_URL="postgres://harbor_ro:${HARBOR_RO_PASSWORD}@${PG_IP}:5432/${HARBOR_POSTGRES_DB:-harbor}?sslmode=verify-ca&sslrootcert=/opt/harbor/certs/db/ca.crt"
    exec /usr/local/bin/harbor-mcp
    EOF
    sudo chmod 0755 /usr/local/bin/harbor-mcp-stdio
    ```
-5. 单次手工协议烟测（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
+5. 为 `harbor-mcp` 配置强制命令限制的 `authorized_keys`（因账号使用 `--home-dir /nonexistent`，需统一存放在 `/etc/harbor/mcp-ssh/authorized_keys` 并通过 `sshd_config.d` 挂载；禁止端口转发、agent 转发与 PTY 分配，与管理员 `root` 密钥分离）：
+   ```bash
+   sudo install -d -m 0700 -o harbor-mcp -g harbor-mcp /etc/harbor/mcp-ssh
+   # 将专用 MCP 客户端公钥写入 /etc/harbor/mcp-ssh/authorized_keys（0600，属主 harbor-mcp:harbor-mcp），
+   # 每行前缀强制锁死：
+   # command="/usr/local/bin/harbor-mcp-stdio",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 <MCP_PUBLIC_KEY>
+   ```
+   > 在 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf` 中针对 `Match User harbor-mcp` 配置 `AuthorizedKeysFile /etc/harbor/mcp-ssh/authorized_keys`、`ForceCommand /usr/local/bin/harbor-mcp-stdio`、`AllowTcpForwarding no`、`AllowAgentForwarding no`、`PermitTTY no`、`X11Forwarding no`，并执行 `sshd -t && systemctl reload ssh`。
+6. 单次手工协议烟测与越权拒绝验证（`stdout` 仅输出两行合法 JSON-RPC 2.0，日志全部落在 `stderr`）：
    ```bash
    printf '%s\n%s\n' \
      '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}' \
      '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
-     | ssh -T -p <VPS1_SSH_PORT> root@<VPS1_HOST> /usr/local/bin/harbor-mcp-stdio
+     | ssh -T -p <VPS1_SSH_PORT> harbor-mcp@<VPS1_HOST>
+
+   # 越权命令必须被 authorized_keys command= 忽略或拦截（仅执行 harbor-mcp-stdio）：
+   ssh -T -p <VPS1_SSH_PORT> harbor-mcp@<VPS1_HOST> "id" </dev/null
    ```
    > 提示：SSH 务必加 `-T` 禁用伪终端分配，避免 PTY 控制字符或 MOTD 污染 `stdout` JSON-RPC 流。
 
@@ -115,7 +143,7 @@
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=5",
         "-p", "<VPS1_SSH_PORT>",
-        "root@<VPS1_HOST>",
+        "harbor-mcp@<VPS1_HOST>",
         "/usr/local/bin/harbor-mcp-stdio"
       ]
     }
@@ -153,3 +181,4 @@
 | 时间 (UTC+8) | 变更内容 | 执行命令 | 回执摘要 | 回滚方式 |
 | :----------- | :------- | :------- | :------- | :------- |
 | 2026-12-06 19:15 | VPS1 初始化 `harbor_ro`、部署 `/usr/local/bin/harbor-mcp`（11.06 MB 静态二进制）与动态解析 `harbor-postgres` 容器 IP 的 `/usr/local/bin/harbor-mcp-stdio`（`sslmode=verify-ca`），本机配置项目级 `.agents/plugins/harbor-ops-ro/`（仅本机保留、`.gitignore` 排除） | 见 §2–§3（`/etc/harbor/mcp.env` `0600`） | `users.password_hash` 返回 `permission denied`、`DELETE artworks` 返回 `read-only transaction`、`harbor_ro_users` 可读；本机经 `ssh -T vps1` 实测全部 5 只读工具 `exit 0`、`overall_healthy=true`、`age_hours=7.84h`、日志 IP 脱敏生效 | 见 §5 |
+| 2026-12-06 22:46 | VPS1 升级 `/usr/local/bin/harbor-mcp`（含 `[UNTRUSTED-TOOL-OUTPUT]` 前缀）、创建专用低权用户 `harbor-mcp`（`usermod -p '*'`）与独立生产 Ed25519 SSH 密钥（`SHA256:/yUfcSF+kQ0SJRJmD36MJklbVwGha20BTIDbc6KChIA`）、`authorized_keys` `command=` + `sshd_config.d/90-harbor-mcp.conf` `ForceCommand` 锁死、零参数 `harbor-mcp-pg-ip` sudoers 与 `harbor-backup.service.d/10-mcp-ro-metadata.conf` 仅放行元数据 | 见 §3.4–§3.6 | 经 `ssh -T harbor-mcp-vps1` 实测全部 5 工具 `isError=false` 且输出均带 `[UNTRUSTED-TOOL-OUTPUT]\n` 前缀；`ssh harbor-mcp-vps1 "id"` 仅触发 `harbor-mcp-stdio`（无 shell）；`su -s /bin/sh harbor-mcp` 读 `harbor.pgdump` 返回 `Permission denied` | 删除 `/etc/ssh/sshd_config.d/90-harbor-mcp.conf`、`/etc/harbor/mcp-ssh/`、`/etc/sudoers.d/harbor-mcp`、`harbor-backup.service.d/10-mcp-ro-metadata.conf` 并 `systemctl reload ssh` |

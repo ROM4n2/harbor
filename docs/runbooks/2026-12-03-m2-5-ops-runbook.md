@@ -40,12 +40,16 @@
    sudo journalctl -u harbor-restore-drill.service -n 50 --no-pager
    ```
 
-## 3. 外部 HTTP 拨测与告警
+## 3. 外部 HTTP 拨测与告警（VPS2 Uptime Kuma）
 
-- 使用免费外部拨测服务（如 UptimeRobot / Better Stack）对以下端点配置 5 分钟级探测与邮件/Webhook 告警：
-  - `https://xn--my-qc1d4t.world/` 与 `https://xn--my-qc1d4t.world/cv`（期望 HTTP `200`）
-  - `https://art.xn--my-qc1d4t.world/api/v1/public/artworks`（期望 HTTP `200` 且返回 JSON）
-  - VPS1 本机健康检查端点 `http://127.0.0.1:8081/healthz` 由 Compose `healthcheck` 持续自检。
+为避免监控与被监控同生共死（单机宕机时无法发告警），在 **VPS2** 上通过 Docker Compose 部署轻量 Uptime Kuma（仅监听本机回环并经反向代理/SSH 隧道访问管理界面，严禁裸露管理端口至公网），对以下 4 个核心端点配置 60 秒级探测与通知告警（Telegram / 邮件 / Webhook）：
+
+1. **主域门户**：`https://xn--my-qc1d4t.world/` 与 `/cv`（HTTP `200`，关键字校验）
+2. **公开作品集（`art.`）**：`https://art.xn--my-qc1d4t.world/api/v1/public/artworks`（HTTP `200` 且返回 JSON，兼验静态边缘与 Go API/PG 公开查询）
+3. **私密工作台（`space.`）**：`https://space.xn--my-qc1d4t.world/`（HTTP `200`，验证子域 TLS 与 SPA 入口）
+4. **API 内部就绪探针（`/readyz`）**：`http://127.0.0.1:18080/readyz` 仅绑定 VPS1 本机回环而不对公网暴露；在 Uptime Kuma 新建 **Push** 类型监控（心跳间隔 `60s`），由 VPS1 `systemd timer` 每分钟执行 `curl -sf http://127.0.0.1:18080/readyz >/dev/null && curl -sf "<KUMA_PUSH_URL>"` 上报，避免将 `/readyz` 暴露到公网。
+
+验收方式：人为短暂停止 `harbor-web` 或 `harbor-api` 容器，确认 **1 分钟内**收到 VPS2 Uptime Kuma 告警并在恢复后收到恢复通知，将回执记入 §6 变更记录表。
 
 ## 4. 主机基础安全加固（`fail2ban` + `unattended-upgrades`）
 
@@ -114,3 +118,9 @@ sudo dpkg-reconfigure --priority=low unattended-upgrades
 | 16:28 | logrotate | /etc/logrotate.d/harbor-nginx：daily×14 + nginx -s reopen（dry-run OK） | 删除该文件 |
 
 > 限速复测：300 并发 → 263×200 / 37×429。fail2ban nginx jail 对 127.0.0.1/8 与 `<VPS1_IP>`（本机 Clash 出口）按 ignoreip 不计数，仅对外部真实 IP 生效。
+
+## 10. VPS2 外部拨测（Uptime Kuma）部署记录（2026-12-06）
+
+| 时间 (UTC+8) | 变更 | 回执要点 | 回滚 |
+| :----------- | :--- | :------- | :--- |
+| 2026-12-06 22:48 | VPS2（Ubuntu 24.04）安装 `docker.io` + `docker-compose-v2`，部署 `louislam/uptime-kuma:1` 于 `/opt/uptime-kuma/docker-compose.yml`（仅绑定 `127.0.0.1:3001:3001`，`memory: 256M` 上限，`json-file` 轮转 `10m×3`） | 容器 `Up` 且 `http://127.0.0.1:3001/` 返回 HTTP 200；VPS2 实测外网访问 `https://xn--my-qc1d4t.world/`、`/cv`、`https://art.xn--my-qc1d4t.world/api/v1/public/artworks`、`https://space.xn--my-qc1d4t.world/` 均返回 HTTP 200；待主人通过 `ssh -N -L 3001:127.0.0.1:3001 vps2` 访问本机 `http://127.0.0.1:3001` 初始化管理员、配置告警渠道及 4 条监控（含 `/readyz` Push URL 后在 VPS1 启用定时上报） | `cd /opt/uptime-kuma && sudo docker compose down` |

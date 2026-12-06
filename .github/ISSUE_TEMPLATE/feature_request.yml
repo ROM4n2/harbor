@@ -1,0 +1,28 @@
+name: Feature Request
+description: Propose an enhancement or architectural change for Harbor
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check `docs/README.md` and existing ADRs (`docs/adr/`) before proposing architectural changes.
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Problem & Motivation
+      description: What problem does this solve, and why does it fit Harbor's architecture?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Describe the expected behavior, interfaces, and any security or operational trade-offs.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any simpler approaches or trade-offs evaluated.

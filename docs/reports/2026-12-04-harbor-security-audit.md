@@ -57,10 +57,10 @@
 
 | # | 发现 | 证据 | 触发/影响 | 修复 |
 |---|---|---|---|---|
-| 15 | 生产未显式设置 Gin `ReleaseMode` | `router.go:152` 仅 `gin.New()`；`gin.SetMode` 只在测试文件出现 | 未设 `GIN_MODE=release` 时启动打印路由表到日志 | `main.go` 启动处显式 `gin.SetMode(gin.ReleaseMode)` |
-| 16 | ACME 文档用真实 AK 前缀占位符 | `deploy/acme/README.md:20` 的 `LTAI...`（带省略号，非真实凭据） | 可能被误复制为有效值；实际密钥从 env/`myali.env` 读取，无内联 | 改为 `<ALIYUN_AK_ID>` 等无歧义占位符 |
-| 17 | TLS cipher suite 未显式加固 | `http.conf.template:30,65,124` 仅指定协议版本 | TLS1.2 可能协商到 CBC 套件（Alpine 默认较安全，低危） | 显式 `ssl_ciphers` 限定 ECDHE+AESGCM/CHACHA20 |
-| 18 | 恢复演练从可写状态文件取目录，tar 解压无条目校验 | `harbor-restore-drill.service:10`、`restore_harbor.sh:106` | 状态文件或备份被篡改（结合第 12 项降低门槛）→ 任意路径写入 | 校验 `snapshot_dir` 在预期根目录内；解压加 `--no-same-owner --no-same-permissions` 并预检成员路径 |
+| 15 | 生产未显式设置 Gin `ReleaseMode` | `router.go:152` 仅 `gin.New()`；`gin.SetMode` 只在测试文件出现 | 未设 `GIN_MODE=release` 时启动打印路由表到日志 | `main.go` 启动处显式 `gin.SetMode(gin.ReleaseMode)` — **已修复并复核（Wave 1）**：`server/cmd/harbor-api/main.go:68` 已在 `runServe` 入口调用 `gin.SetMode(gin.ReleaseMode)` |
+| 16 | ACME 文档用真实 AK 前缀占位符 | `deploy/acme/README.md:20` 的 `LTAI...`（带省略号，非真实凭据） | 可能被误复制为有效值；实际密钥从 env/`myali.env` 读取，无内联 | 改为 `<ALIYUN_AK_ID>` 等无歧义占位符 — **已修复并复核（Wave 1）**：`deploy/acme/README.md:20` 已替换为 `'<ALIYUN_AK_ID>' '<ALIYUN_AK_SECRET>'` |
+| 17 | TLS cipher suite 未显式加固 | `http.conf.template:30,65,124` 仅指定协议版本 | TLS1.2 可能协商到 CBC 套件（Alpine 默认较安全，低危） | 显式 `ssl_ciphers` 限定 ECDHE+AESGCM/CHACHA20 — **已修复并复核（Wave 1）**：`deploy/nginx/http.conf.template:34,48,84,142` 全四处 HTTPS `server` 块均已显式配置 `ECDHE-ECDSA/RSA-AES128-GCM-SHA256 / AES256-GCM-SHA384 / CHACHA20-POLY1305` |
+| 18 | 恢复演练从可写状态文件取目录，tar 解压无条目校验 | `harbor-restore-drill.service:10`、`restore_harbor.sh:106` | 状态文件或备份被篡改（结合第 12 项降低门槛）→ 任意路径写入 | 校验 `snapshot_dir` 在预期根目录内；解压加 `--no-same-owner --no-same-permissions` 并预检成员路径 — **已修复并复核（Wave 1）**：`deploy/systemd/harbor-restore-drill.service:10` 已校验 `snap.parent == root`，`scripts/restore_harbor.sh:104-125` 已增加 `tar -tvzf` 软硬链接检查、`tar -tzf` 绝对路径与 `..` 检查，以及 `--no-same-owner --no-same-permissions` 解压参数 |
 
 ---
 
@@ -105,3 +105,11 @@
 **Read Scope**：后端席 32 个文件（全 `server/internal` + `cmd` + `sql` + `migrations`，关键行号已逐条标注）；前端席 45 个文件（`web/src` 全量 + 3 个 HTML + `vite.config.ts` + `package*.json`）；基础设施席 32 个文件（`deploy/` 全量 + `scripts/` + `media/*` + 依赖清单）。三席均另交叉读取了对方域的少量文件用于风险校准（已在各自清单中标注）。
 
 **本次审计严格只读，未修改任何生产文件；因存在 1 个已确认的 P1 阻断项，不记录 `eval-pass`。** 请按行动计划第 1 项修复后重新审计。
+
+---
+
+## 闭环复核记录（2026-12-06）
+
+- **P1 (#1)**：已在后续 PR #6 修复并合入 `master`。
+- **P2 (#2–#14)**：已在后续 PR #7（及 #6 部分联动）修复并合入 `master`（其中 #13/#14 在 PR #12 `proxy-edge` 分离中继续保持）。
+- **P3 (#15–#18)**：2026-12-06 对照仓库现状逐项代码复核全部确认闭环（证据见上表第 15–18 项）。至此本报告 18 项发现**全部闭环**。

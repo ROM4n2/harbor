@@ -1,0 +1,77 @@
+title = "Harbor Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "Aliyun RAM AccessKey ID"
+regex = '''\bLTAI[A-Za-z0-9]{16,22}\b'''
+keywords = ["ltai"]
+
+[[allowlists]]
+description = "Explicit placeholder values in example env and k8s secret templates"
+condition = "AND"
+paths = [
+  '''^\.env\.example$''',
+  '''^deploy/compose/\.env\.example$''',
+  '''^deploy/k8s/base/secret\.example\.yaml$''',
+]
+regexes = [
+  '''^(?:replace-with-[a-z0-9-]+|change-me-[a-z0-9-]+|example-[a-z0-9-]+|placeholder-[a-z0-9-]+)$''',
+]
+
+[[allowlists]]
+description = "CI ephemeral PostgreSQL test service password"
+condition = "AND"
+paths = [
+  '''^\.github/workflows/ci\.yml$''',
+]
+regexes = [
+  '''^harbor-ci-test-password$''',
+]
+
+[[allowlists]]
+description = "Regex pattern definitions in pre-commit hook and repo verification scripts"
+condition = "AND"
+paths = [
+  '''^\.githooks/pre-commit$''',
+  '''^scripts/verify_.*\.py$''',
+]
+regexTarget = "line"
+regexes = [
+  '''^PEM private key\|-----BEGIN \[A-Z \]\*PRIVATE KEY-----'$''',
+  '''^PRIVATE_KEY_RE = re\.compile\(r"BEGIN \[A-Z0-9 \]\*PRIVATE KEY"\)$''',
+]
+
+[[allowlists]]
+description = "Intentional fake JWT fixture for MCP log-redaction unit test"
+condition = "AND"
+paths = [
+  '''^server/internal/mcp/server_test\.go$''',
+]
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiJ9\.secret\.sig$''',
+]
+
+[[allowlists]]
+description = "Known non-secret test fixtures in Go unit and integration tests"
+condition = "AND"
+paths = [
+  '''^server/internal/api/(?:api|login_security)_test\.go$''',
+  '''^server/internal/config/config_test\.go$''',
+  '''^server/internal/mcp/pg_ro_integration_test\.go$''',
+]
+regexes = [
+  '''^(?:owner-pass-123|0123456789abcdef0123456789abcdef|harbor-ro-integration-pass-2026)$''',
+]
+
+[[allowlists]]
+description = "3D museum wall slot keys in ArtApp.tsx (non-secret UI identifiers)"
+condition = "AND"
+paths = [
+  '''^web/src/apps/ArtApp\.tsx$''',
+]
+regexes = [
+  '''^slot_0[12]_(?:foreground_left|midground_plinth)$''',
+]

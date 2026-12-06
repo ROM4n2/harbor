@@ -188,3 +188,14 @@ rm -f /etc/sysctl.d/99-harbor-unprivileged-ports.conf && sysctl --system
 - `deploy/nginx/nginx.conf` 第 1 行 `user nginx;` 在非 root master 下已无意义，仅产生 `[warn]`，可后续清理。
 - CI 缺少镜像级 smoke（`docker build` + `nginx -t` / 容器启动），本次 5 个问题全部只能靠线上试错暴露，建议补门禁。
 - 新口令应存入密码管理器；`.env` 保持 `600` 且不入库。
+
+## 10. 公开前 F2 凭据核对与轮换清单（ADR-0004）
+
+仓库转为 Public 前（配合 F1 全历史 `gitleaks` / `trufflehog` 扫描），由仓库主人在 VPS1 逐项核对以下凭据并记录回执：
+
+| 凭据项 | 现状与核对动作 | 回执要求 |
+|---|---|---|
+| PostgreSQL `harbor` 口令与 Redis 口令 | 已于 2026-12-04（§5）轮换为 48 hex；若 F1 历史扫描命中旧值以外的泄露，立即按 §5 重新轮换 | 确认 F1 命中项均非现网口令 |
+| `HARBOR_SESSION_SECRET` | 核对 `deploy/compose/.env` 为 ≥32 字节强随机值且从未出现在 Git 历史；若曾泄露则轮换并重启 `harbor-api`（旧会话自动失效） | 记录轮换时间（若变更） |
+| Aliyun RAM 子账号 AK/Secret（`/root/.acme.sh/myali.env`） | 核对仅限最小 DNS TXT 权限且从未进入 Git 历史；若 F1 命中任何 `LTAI...` 立即在阿里云控制台吊销并重建 | 控制台吊销/新建回执 |
+| PostgreSQL `harbor_ro` 口令（`/etc/harbor/mcp.env`） | 2026-12-06 新建时使用 36 位随机串且未入库；随 `harbor-mcp` 降权（`2026-12-06-mcp-ops-runbook.md` §3）一并核验权限 `0640 root:harbor-mcp` | 权限与 `harbor_ro` 登录验证 |
