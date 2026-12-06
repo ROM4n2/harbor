@@ -17,10 +17,10 @@
     "@tanstack/react-query": "^5.108.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^0.511.0",
+    "lucide-react": "^1.87.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^7.18.7",
+    "react-router": "^8.5.3",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
@@ -28,11 +28,11 @@
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
-    "@vitejs/plugin-react": "^4.5.0",
-    "jsdom": "^26.1.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.1.7",
-    "typescript": "^5.8.3",
-    "vite": "^6.3.5",
-    "vitest": "^3.1.4"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
