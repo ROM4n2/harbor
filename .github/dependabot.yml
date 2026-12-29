@@ -18,6 +18,11 @@ updates:
       web-dependencies:
         patterns:
           - "*"
+    ignore:
+      # Vitest 5.1.2 cannot read jsdom >=31.3.0 Blob internals; remove once Vitest adds support.
+      - dependency-name: "jsdom"
+        versions:
+          - ">= 31.1.0"
     open-pull-requests-limit: 5
 
   - package-ecosystem: "github-actions"
