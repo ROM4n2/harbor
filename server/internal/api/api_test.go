@@ -38,6 +38,8 @@ type fakePinger struct {
 func (p *fakePinger) Ping(context.Context) error { return p.err }
 
 type memRepo struct {
+	games          map[db.LockGameParams]db.GameState
+	cards          []db.SavePostcardParams
 	mu             sync.Mutex
 	inTx           bool
 	users          map[string]db.User
@@ -58,6 +60,7 @@ func (m *memRepo) lock() func() {
 
 func newMemRepo() *memRepo {
 	return &memRepo{
+		games:    make(map[db.LockGameParams]db.GameState),
 		users:    map[string]db.User{},
 		artworks: map[uuid.UUID]db.Artwork{},
 		media:    map[uuid.UUID]db.MediaAsset{},
@@ -67,6 +70,10 @@ func newMemRepo() *memRepo {
 func (m *memRepo) clone() *memRepo {
 	cp := newMemRepo()
 	cp.inTx = true
+	for k, v := range m.games {
+		cp.games[k] = v
+	}
+	cp.cards = append(cp.cards, m.cards...)
 	for k, v := range m.users {
 		cp.users[k] = v
 	}
@@ -91,6 +98,7 @@ func (m *memRepo) WithTx(_ context.Context, fn func(q db.Querier) error) error {
 	if err := fn(snap); err != nil {
 		return err
 	}
+	m.games, m.cards = snap.games, snap.cards
 	m.users = snap.users
 	m.artworks = snap.artworks
 	m.media = snap.media
@@ -110,6 +118,7 @@ func (m *memRepo) WithArtworkTx(_ context.Context, artworkID uuid.UUID, fn func(
 	if err := fn(snap); err != nil {
 		return err
 	}
+	m.games, m.cards = snap.games, snap.cards
 	m.users = snap.users
 	m.artworks = snap.artworks
 	m.media = snap.media

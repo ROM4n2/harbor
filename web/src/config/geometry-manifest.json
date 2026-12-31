@@ -333,6 +333,19 @@
         }
       }
     },
+    "space-lanterns": {
+      "width": 1376,
+      "height": 768,
+      "flat_zones_0deg": {
+        "hall": { "x": 0.239, "y": 0.535 },
+        "tower": { "x": 0.747, "y": 0.392 },
+        "moon": { "x": 0.5, "y": 0.149 },
+        "sky": { "x": 0, "y": 0, "w": 1, "h": 0.56 },
+        "town": { "x": 0, "y": 0.32, "w": 1, "h": 0.46 },
+        "garden": { "x": 0, "y": 0.7, "w": 1, "h": 0.3 },
+        "travelers": { "x": 0.4, "y": 0.42, "w": 0.2, "h": 0.46 }
+      }
+    },
     "space-desktop": {
       "file": "plates/space-desktop.webp",
       "width": 1376,

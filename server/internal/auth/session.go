@@ -37,12 +37,13 @@ type SessionConfig struct {
 
 // Session represents an authenticated user's session state.
 type Session struct {
-	ID           string    `json:"id"`
-	UserID       uuid.UUID `json:"user_id"`
-	Username     string    `json:"username"`
-	Role         string    `json:"role"`
-	IssuedAtNano int64     `json:"issued_at_nano"`
-	ExpiresAt    time.Time `json:"expires_at"`
+	ID            string    `json:"id"`
+	UserID        uuid.UUID `json:"user_id"`
+	Username      string    `json:"username"`
+	Role          string    `json:"role"`
+	CredentialTag string    `json:"credential_tag,omitempty"`
+	IssuedAtNano  int64     `json:"issued_at_nano"`
+	ExpiresAt     time.Time `json:"expires_at"`
 }
 
 // SessionStore manages Redis-backed sessions with single and per-user revocation.
@@ -88,12 +89,13 @@ func (s *SessionStore) Create(ctx context.Context, user db.User) (Session, error
 	}
 
 	sess := Session{
-		ID:           id,
-		UserID:       user.ID,
-		Username:     user.Username,
-		Role:         user.Role,
-		IssuedAtNano: issuedNano,
-		ExpiresAt:    now.Add(s.cfg.TTL),
+		ID:            id,
+		UserID:        user.ID,
+		Username:      user.Username,
+		Role:          user.Role,
+		IssuedAtNano:  issuedNano,
+		CredentialTag: s.credentialTag(id, user.PasswordHash),
+		ExpiresAt:     now.Add(s.cfg.TTL),
 	}
 	payload, err := json.Marshal(sess)
 	if err != nil {
@@ -247,6 +249,19 @@ func (s *SessionStore) ReadSessionCookie(r *http.Request) (string, bool) {
 		return "", false
 	}
 	return s.verifySigned(c.Value)
+}
+
+// A server-only binding for endpoints that recheck credentials against the
+// active whitelist. Never put a password hash in Redis or in a client cookie.
+func (s *SessionStore) credentialTag(id, hash string) string {
+	mac := hmac.New(sha256.New, []byte(s.cfg.Secret))
+	mac.Write([]byte("credential-v1\x00" + id + "\x00" + hash))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// MatchesCredentials rejects unbound sessions and sessions predating a re-seed.
+func (s *SessionStore) MatchesCredentials(sess Session, user db.User) bool {
+	return sess.UserID == user.ID && user.PasswordHash != "" && hmac.Equal([]byte(sess.CredentialTag), []byte(s.credentialTag(sess.ID, user.PasswordHash)))
 }
 
 func (s *SessionStore) sign(sessionID string) string {

@@ -176,6 +176,10 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	protected.POST("/auth/logout", logoutHandler(deps))
 	protected.POST("/auth/logout-all", logoutAllHandler(deps))
 	protected.GET("/auth/me", meHandler(deps))
+	game := protected.Group("/game", auth.RequireRole(deps.Logger, "owner", "partner"))
+	game.GET("", gameHandler(deps))
+	game.POST("", gameHandler(deps))
+	game.GET("/assets/:id", gameAssetHandler(deps))
 
 	protected.GET("/artworks", listAllArtworksHandler(deps))
 	protected.POST("/artworks", createArtworkHandler(deps))
