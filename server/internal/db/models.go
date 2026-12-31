@@ -36,6 +36,29 @@ type AuditLog struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+type GameEvent struct {
+	OwnerID      uuid.UUID          `json:"owner_id"`
+	PartnerID    uuid.UUID          `json:"partner_id"`
+	RoundNo      int64              `json:"round_no"`
+	OwnerLight   string             `json:"owner_light"`
+	PartnerLight string             `json:"partner_light"`
+	DepartedAt   pgtype.Timestamptz `json:"departed_at"`
+	ReturnsAt    pgtype.Timestamptz `json:"returns_at"`
+	CollectedAt  pgtype.Timestamptz `json:"collected_at"`
+	Stars        int16              `json:"stars"`
+}
+
+type GameState struct {
+	OwnerID      uuid.UUID          `json:"owner_id"`
+	PartnerID    uuid.UUID          `json:"partner_id"`
+	RoundNo      int64              `json:"round_no"`
+	OwnerLight   string             `json:"owner_light"`
+	PartnerLight string             `json:"partner_light"`
+	DepartedAt   pgtype.Timestamptz `json:"departed_at"`
+	ReturnsAt    pgtype.Timestamptz `json:"returns_at"`
+	Stars        int16              `json:"stars"`
+}
+
 type MediaAsset struct {
 	ID         uuid.UUID          `json:"id"`
 	ArtworkID  uuid.UUID          `json:"artwork_id"`

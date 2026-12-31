@@ -88,6 +88,7 @@ export interface GeometryManifest {
     'cv-desktop': CvPlateSpec;
     'art-desktop': ArtPlateSpec;
     'space-desktop': SpacePlateSpec;
+    'space-lanterns': typeof rawManifest.plates['space-lanterns'];
   };
 }
 

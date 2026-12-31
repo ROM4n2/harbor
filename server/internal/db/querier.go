@@ -11,12 +11,14 @@ import (
 )
 
 type Querier interface {
+	Album(ctx context.Context, arg AlbumParams) ([]AlbumRow, error)
 	CountArtworksByVisibility(ctx context.Context) (CountArtworksByVisibilityRow, error)
 	CountAuditLogs(ctx context.Context) (int64, error)
 	CountPublicArtworks(ctx context.Context) (int64, error)
 	CreateArtwork(ctx context.Context, arg CreateArtworkParams) (Artwork, error)
 	CreateMediaAsset(ctx context.Context, arg CreateMediaAssetParams) (MediaAsset, error)
 	DeleteArtwork(ctx context.Context, id uuid.UUID) (Artwork, error)
+	GameSeats(ctx context.Context) ([]GameSeatsRow, error)
 	GetArtworkByID(ctx context.Context, id uuid.UUID) (Artwork, error)
 	GetMediaAssetByArtworkID(ctx context.Context, artworkID uuid.UUID) (MediaAsset, error)
 	GetMediaAssetByID(ctx context.Context, id uuid.UUID) (MediaAsset, error)
@@ -27,7 +29,11 @@ type Querier interface {
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListMediaAssetsByArtworkIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MediaAsset, error)
 	ListPublicArtworks(ctx context.Context) ([]Artwork, error)
+	LockGame(ctx context.Context, arg LockGameParams) (GameState, error)
+	SavePostcard(ctx context.Context, arg SavePostcardParams) error
+	StartGame(ctx context.Context, arg StartGameParams) error
 	UpdateArtwork(ctx context.Context, arg UpdateArtworkParams) (Artwork, error)
+	UpdateGame(ctx context.Context, arg UpdateGameParams) error
 	UpdateMediaAssetVisibility(ctx context.Context, arg UpdateMediaAssetVisibilityParams) (MediaAsset, error)
 	UpsertWhitelistUser(ctx context.Context, arg UpsertWhitelistUserParams) (User, error)
 }

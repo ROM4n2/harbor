@@ -152,6 +152,10 @@ func TestIntegration_RealPostgresAndRedis(t *testing.T) {
 	ownerCookie := loginAs("int_owner", "integration-owner-123")
 	partnerCookie := loginAs("int_partner", "integration-partner-123")
 
+	t.Run("game survives new pool", func(t *testing.T) {
+		testGameRestart(t, pool, sessions, ownerUser, partnerUser, ownerCookie, partnerCookie)
+	})
+
 	// Owner uploads a private artwork.
 	var upBuf bytes.Buffer
 	mw := multipart.NewWriter(&upBuf)

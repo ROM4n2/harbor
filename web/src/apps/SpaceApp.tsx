@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Link, useMatch } from 'react-router';
 import {
   QueryClientProvider,
   useMutation,
@@ -45,6 +46,8 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog';
 
+const LanternGame = lazy(() => import('@/features/game/LanternGame'));
+
 type VisibilityFilter = 'all' | ArtworkVisibility;
 
 function useIsCompactViewport(): boolean {
@@ -72,6 +75,7 @@ function useIsCompactViewport(): boolean {
 function SpaceWorkspace() {
   const queryClient = useQueryClient();
   const isCompact = useIsCompactViewport();
+  const inGame = Boolean(useMatch('/game'));
   const { lensDiveStyle } = useHarborTransition();
   const [authError, setAuthError] = useState<string | null>(null);
   const [countdownSeconds, setCountdownSeconds] = useState(0);
@@ -122,13 +126,13 @@ function SpaceWorkspace() {
   const limitsQuery = useQuery({
     queryKey: ['meta', 'limits'],
     queryFn: ({ signal }) => fetchMetaLimits(signal),
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !inGame,
   });
 
   const artworksQuery = useQuery({
     queryKey: ['space', 'artworks'],
     queryFn: ({ signal }) => fetchSpaceArtworks(undefined, signal),
-    enabled: Boolean(user),
+    enabled: Boolean(user) && !inGame,
   });
 
   const clearPrivateSessionCache = () => {
@@ -249,6 +253,14 @@ function SpaceWorkspace() {
     );
   }
 
+  if (inGame) {
+    return (
+      <Suspense fallback={<div className="min-h-dvh bg-[#11182f] text-center text-white">正在展开灯市…</div>}>
+        <LanternGame key={user.id} userId={user.id} onExpired={clearPrivateSessionCache} />
+      </Suspense>
+    );
+  }
+
   const artworks = artworksQuery.data?.items ?? [];
   const counts = artworksQuery.data?.counts ?? { public: 0, private: 0, total: 0 };
   const visibleArtworks =
@@ -273,8 +285,14 @@ function SpaceWorkspace() {
 
   const stackPrints = artworks.slice(0, 3);
 
+  const gameLink = (
+    <Link to="/game" className="inline-flex items-center gap-2 border border-current px-3 py-1.5 text-sm hover:underline">
+      长安寄灯 <span aria-hidden="true">↗</span>
+    </Link>
+  );
   const sessionActions = (
     <div className="flex items-center gap-1.5">
+      {!isCompact && gameLink}
       <span className="hidden rounded-none border border-pure-mat/30 bg-ink-black/70 px-2.5 py-1.5 font-mono text-[11px] text-pure-mat lg:inline-block">
         {user.username} · {isOwner ? 'OWNER' : 'PARTNER'}
       </span>
@@ -521,6 +539,7 @@ function SpaceWorkspace() {
           />
 
           <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-4 py-5">
+            <div>{gameLink}</div>
             {activeStudioError && (
               <p
                 role="alert"
@@ -777,7 +796,7 @@ export function SpaceApp({ queryClient, transitionMs }: SpaceAppProps) {
         exitDurationMs={transitionMs}
         enterDurationMs={transitionMs === 0 ? 0 : undefined}
       >
-        <SpaceWorkspace />
+        <BrowserRouter><SpaceWorkspace /></BrowserRouter>
       </TransitionProvider>
     </QueryClientProvider>
   );
