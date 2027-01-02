@@ -20,13 +20,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const (
-	gamePrivateSubdir     = "private/game/changan"
-	maxGameStoriesBytes   = 64 << 10
-	gamePrivateURLPrefix  = "/_private_media/game/changan/"
-)
+const maxGameStoriesBytes = 64 << 10
 
-// albumCard mirrors db.AlbumRow with optional server-supplied private postcard copy.
+// albumCard mirrors db.AlbumByChapterRow with optional server-supplied private postcard copy.
 type albumCard struct {
 	FirstLight  string             `json:"first_light"`
 	SecondLight string             `json:"second_light"`
@@ -42,37 +38,27 @@ type gameStoryEntry struct {
 	Body  string `json:"body"`
 }
 
-type gameAssetSpec struct {
-	filename    string
-	contentType string
-	firstLight  string
-	secondLight string
+func gamePrivateDir(mediaRoot, chapter string) (string, bool) {
+	ch, ok := gameChapters[chapter]
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(mediaRoot, filepath.FromSlash(ch.privateSubdir)), true
 }
 
-// Strict allowlist: never join user input directly into a filesystem path.
-var gameAssets = map[string]gameAssetSpec{
-	"travelers": {filename: "travelers.svg", contentType: "image/svg+xml"},
-	"twins":     {filename: "twins.webp", contentType: "image/webp", firstLight: "moon", secondLight: "moon"},
-	"carps":     {filename: "carps.webp", contentType: "image/webp", firstLight: "fish", secondLight: "fish"},
-	"bloom":     {filename: "bloom.webp", contentType: "image/webp", firstLight: "flower", secondLight: "flower"},
-	"gate":      {filename: "gate.webp", contentType: "image/webp", firstLight: "fish", secondLight: "moon"},
-	"scent":     {filename: "scent.webp", contentType: "image/webp", firstLight: "flower", secondLight: "moon"},
-	"tide":      {filename: "tide.webp", contentType: "image/webp", firstLight: "fish", secondLight: "flower"},
-}
-
-func gamePrivateDir(mediaRoot string) string {
-	return filepath.Join(mediaRoot, filepath.FromSlash(gamePrivateSubdir))
-}
-
-func loadGameStories(mediaRoot string, logger *slog.Logger) map[string]gameStoryEntry {
+func loadGameStories(mediaRoot, chapter string, logger *slog.Logger) map[string]gameStoryEntry {
 	if strings.TrimSpace(mediaRoot) == "" {
 		return nil
 	}
-	path := filepath.Join(gamePrivateDir(mediaRoot), "stories.json")
+	dir, ok := gamePrivateDir(mediaRoot, chapter)
+	if !ok {
+		return nil
+	}
+	path := filepath.Join(dir, "stories.json")
 	f, err := os.Open(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && logger != nil {
-			logger.Warn("failed to open private game stories", "error", err)
+			logger.Warn("failed to open private game stories", "chapter", chapter, "error", err)
 		}
 		return nil
 	}
@@ -81,13 +67,13 @@ func loadGameStories(mediaRoot string, logger *slog.Logger) map[string]gameStory
 	raw, err := io.ReadAll(io.LimitReader(f, maxGameStoriesBytes+1))
 	if err != nil {
 		if logger != nil {
-			logger.Warn("failed to read private game stories", "error", err)
+			logger.Warn("failed to read private game stories", "chapter", chapter, "error", err)
 		}
 		return nil
 	}
 	if len(raw) > maxGameStoriesBytes {
 		if logger != nil {
-			logger.Warn("private game stories exceeds size limit", "limit_bytes", maxGameStoriesBytes)
+			logger.Warn("private game stories exceeds size limit", "chapter", chapter, "limit_bytes", maxGameStoriesBytes)
 		}
 		return nil
 	}
@@ -95,32 +81,31 @@ func loadGameStories(mediaRoot string, logger *slog.Logger) map[string]gameStory
 	var stories map[string]gameStoryEntry
 	if err := json.Unmarshal(raw, &stories); err != nil {
 		if logger != nil {
-			logger.Warn("failed to parse private game stories", "error", err)
+			logger.Warn("failed to parse private game stories", "chapter", chapter, "error", err)
 		}
 		return nil
 	}
 	return stories
 }
 
-func enrichAlbum(rows []db.AlbumRow, stories map[string]gameStoryEntry) []albumCard {
-	cards := make([]albumCard, 0, len(rows))
+func enrichAlbumAll(rows []db.AlbumAllRow) map[string][]albumCard {
+	albums := make(map[string][]albumCard, len(allChapters))
+	for _, ch := range allChapters {
+		albums[ch] = []albumCard{}
+	}
 	for _, r := range rows {
-		card := albumCard{
+		if _, ok := albums[r.Chapter]; !ok {
+			continue
+		}
+		albums[r.Chapter] = append(albums[r.Chapter], albumCard{
 			FirstLight:  r.FirstLight,
 			SecondLight: r.SecondLight,
 			Copies:      r.Copies,
 			Best:        r.Best,
 			CollectedAt: r.CollectedAt,
-		}
-		if stories != nil {
-			if entry, ok := stories[r.FirstLight+":"+r.SecondLight]; ok {
-				card.Title = entry.Title
-				card.Body = entry.Body
-			}
-		}
-		cards = append(cards, card)
+		})
 	}
-	return cards
+	return albums
 }
 
 func applyGameStories(cards []albumCard, stories map[string]gameStoryEntry) {
@@ -137,62 +122,86 @@ func applyGameStories(cards []albumCard, stories map[string]gameStoryEntry) {
 
 func gameAssetHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Cache-Control", "private, no-store")
-		sess, ok := auth.CurrentSession(c)
-		if !ok {
-			httperr.WriteError(c, deps.Logger, httperr.Unauthorized("authentication required", nil))
-			return
-		}
-		spec, exists := gameAssets[c.Param("id")]
-		if !exists {
-			httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
-			return
-		}
+		serveGameAsset(c, deps, defaultChapter, c.Param("id"))
+	}
+}
 
-		ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-		defer cancel()
+func gameChapterAssetHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		serveGameAsset(c, deps, c.Param("id"), c.Param("asset"))
+	}
+}
 
-		err := deps.TxRunner.WithTx(ctx, func(q db.Querier) error {
-			key, err := gamePair(ctx, q, deps.Sessions, sess)
-			if err != nil {
-				return err
-			}
-			if spec.firstLight == "" {
-				return nil
-			}
-			rows, err := q.Album(ctx, db.AlbumParams(key))
-			if err != nil {
-				return err
-			}
-			for _, r := range rows {
-				if r.FirstLight == spec.firstLight && r.SecondLight == spec.secondLight {
-					return nil
-				}
-			}
-			return httperr.Forbidden("postcard not unlocked", nil)
+func serveGameAsset(c *gin.Context, deps Deps, chapter, id string) {
+	c.Header("Cache-Control", "private, no-store")
+	sess, ok := auth.CurrentSession(c)
+	if !ok {
+		httperr.WriteError(c, deps.Logger, httperr.Unauthorized("authentication required", nil))
+		return
+	}
+	ch, ok := gameChapters[chapter]
+	if !ok {
+		httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
+		return
+	}
+	spec, exists := ch.assets[id]
+	if !exists {
+		httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+
+	err := deps.TxRunner.WithTx(ctx, func(q db.Querier) error {
+		key, err := gamePair(ctx, q, deps.Sessions, sess)
+		if err != nil {
+			return err
+		}
+		if spec.firstLight == "" {
+			return nil
+		}
+		rows, err := q.AlbumByChapter(ctx, db.AlbumByChapterParams{
+			OwnerID:   key.OwnerID,
+			PartnerID: key.PartnerID,
+			Chapter:   chapter,
 		})
 		if err != nil {
-			httperr.WriteError(c, deps.Logger, classifyDBError(err))
-			return
+			return err
 		}
-
-		if strings.TrimSpace(deps.Config.MediaRoot) == "" {
-			httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
-			return
+		for _, r := range rows {
+			if r.FirstLight == spec.firstLight && r.SecondLight == spec.secondLight {
+				return nil
+			}
 		}
-		info, err := os.Stat(filepath.Join(gamePrivateDir(deps.Config.MediaRoot), spec.filename))
-		if err != nil || info.IsDir() {
-			httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
-			return
-		}
-
-		c.Header("Content-Type", spec.contentType)
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("Cache-Control", "private, no-store")
-		if spec.contentType == "image/svg+xml" {
-			c.Header("Content-Security-Policy", "default-src 'none'")
-		}
-		c.Header("X-Accel-Redirect", gamePrivateURLPrefix+spec.filename)
-		c.Status(http.StatusOK)
+		return httperr.Forbidden("postcard not unlocked", nil)
+	})
+	if err != nil {
+		httperr.WriteError(c, deps.Logger, classifyDBError(err))
+		return
 	}
+
+	if strings.TrimSpace(deps.Config.MediaRoot) == "" {
+		httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
+		return
+	}
+	dir, ok := gamePrivateDir(deps.Config.MediaRoot, chapter)
+	if !ok {
+		httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
+		return
+	}
+	info, err := os.Stat(filepath.Join(dir, spec.filename))
+	if err != nil || info.IsDir() {
+		httperr.WriteError(c, deps.Logger, httperr.NotFound("game asset not found", nil))
+		return
+	}
+
+	c.Header("Content-Type", spec.contentType)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", "private, no-store")
+	if spec.contentType == "image/svg+xml" {
+		c.Header("Content-Security-Policy", "default-src 'none'")
+	}
+	c.Header("X-Accel-Redirect", ch.privateURLPrefix+spec.filename)
+	c.Status(http.StatusOK)
 }

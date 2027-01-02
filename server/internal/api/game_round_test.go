@@ -102,7 +102,7 @@ func TestGameRehydrateBoundary(t *testing.T) {
 	ctx := context.Background()
 	repo := newMemRepo()
 	now := time.Date(2026, 12, 19, 15, 59, 0, 0, time.UTC)
-	state := db.GameState{RoundNo: 7, OwnerLight: "flower"}
+	state := db.GameState{Chapter: "changan", RoundNo: 7, OwnerLight: "flower"}
 	if err := advanceGame(ctx, repo, &state, gameMove{Action: "light", Light: "moon", Round: 7}, "partner", now); err != nil {
 		t.Fatal(err)
 	}

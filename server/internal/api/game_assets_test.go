@@ -92,6 +92,7 @@ func TestGamePrivateAssetsAndStories(t *testing.T) {
 	st.repo.cards = append(st.repo.cards, db.SavePostcardParams{
 		OwnerID:      ownerID,
 		PartnerID:    partnerID,
+		Chapter:      "changan",
 		RoundNo:      1,
 		OwnerLight:   "flower",
 		PartnerLight: "moon",

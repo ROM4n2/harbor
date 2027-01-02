@@ -1,0 +1,100 @@
+[data-chapter='chongqing'] {
+  --ink: #1e1828;
+  --honey: #f8d8a2;
+  --rice: #f9ecda;
+  background: #161b2f;
+}
+
+[data-chapter='chongqing'] .lantern-bar {
+  border-bottom-color: #df77564d;
+  color: #f8d8a2;
+}
+
+[data-chapter='chongqing'] .lantern-bar h1 {
+  color: #fff0dc;
+}
+
+[data-chapter='chongqing'] .lantern-bar h1 small {
+  border-color: #ef6f55;
+  color: #ef6f55;
+}
+
+[data-chapter='chongqing'] .lantern-theatre {
+  background: #161b2f;
+}
+
+[data-chapter='chongqing'] .lantern-cover {
+  background:
+    url('./paper/chongqing/camellia_bush.webp') left 4% bottom 4% / 44% auto no-repeat,
+    url('./paper/chongqing/tram.webp') right 7% top 7% / 26% auto no-repeat,
+    repeating-linear-gradient(45deg, transparent 0 6px, #e3866114 7px 8px),
+    #4e1e2b;
+  border-color: #dfb06c;
+  outline-color: #f3ce91;
+  color: #ffe9c4;
+}
+
+[data-chapter='chongqing'] .lantern-ticket {
+  background:
+    repeating-linear-gradient(41deg, transparent 0 2px, #85352d08 2.5px 3px),
+    linear-gradient(105deg, #efd2b5, #fbf0df 18%, #f4dfc4 80%, #e7c5a1);
+  border-block-color: #a84839;
+  color: #24192a;
+}
+
+[data-chapter='chongqing'] .lantern-copy small,
+[data-chapter='chongqing'] .lantern-clue {
+  color: #9e2d2c;
+}
+
+[data-chapter='chongqing'] .lantern-options button {
+  border-color: #8f3c3255;
+  background: #fff7ec66;
+}
+
+[data-chapter='chongqing'] .lantern-options button[aria-pressed='true'] {
+  background: #fff3dd;
+  outline-color: #9e2d2c;
+  border-color: #8b2224;
+  color: #72191d;
+}
+
+[data-chapter='chongqing'] .lantern-ticket .lantern-send {
+  background: #8f2326;
+  border-color: #6b1a1e;
+  color: #fff4e0;
+  outline-color: #f0c27e;
+}
+
+[data-chapter='chongqing'] .lantern-ticket .lantern-send:hover {
+  background: #233852;
+}
+
+[data-chapter='chongqing'] .lantern-star svg circle {
+  fill: #3c1724;
+  stroke: #f6cf8a;
+}
+
+[data-chapter='chongqing'] .cq-echo-gull {
+  animation: cq-echo-glide 5.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+@keyframes cq-echo-glide {
+  0%,
+  100% {
+    transform: translate(-3px, 2px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(4px, -5px) rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-chapter='chongqing'] *,
+  [data-chapter='chongqing'] .cq-echo-gull {
+    animation: none !important;
+    transition: none !important;
+  }
+}

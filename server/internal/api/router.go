@@ -180,6 +180,7 @@ func NewRouterChecked(deps Deps) (*gin.Engine, error) {
 	game.GET("", gameHandler(deps))
 	game.POST("", gameHandler(deps))
 	game.GET("/assets/:id", gameAssetHandler(deps))
+	game.GET("/assets/:id/:asset", gameChapterAssetHandler(deps))
 
 	protected.GET("/artworks", listAllArtworksHandler(deps))
 	protected.POST("/artworks", createArtworkHandler(deps))

@@ -36,9 +36,21 @@ type AuditLog struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+type GameEcho struct {
+	OwnerID        uuid.UUID          `json:"owner_id"`
+	PartnerID      uuid.UUID          `json:"partner_id"`
+	EchoID         string             `json:"echo_id"`
+	FromChapter    string             `json:"from_chapter"`
+	ToChapter      string             `json:"to_chapter"`
+	SentByRole     string             `json:"sent_by_role"`
+	SentAt         pgtype.Timestamptz `json:"sent_at"`
+	AcknowledgedAt pgtype.Timestamptz `json:"acknowledged_at"`
+}
+
 type GameEvent struct {
 	OwnerID      uuid.UUID          `json:"owner_id"`
 	PartnerID    uuid.UUID          `json:"partner_id"`
+	Chapter      string             `json:"chapter"`
 	RoundNo      int64              `json:"round_no"`
 	OwnerLight   string             `json:"owner_light"`
 	PartnerLight string             `json:"partner_light"`
@@ -48,9 +60,20 @@ type GameEvent struct {
 	Stars        int16              `json:"stars"`
 }
 
+type GameKeepsake struct {
+	OwnerID     uuid.UUID          `json:"owner_id"`
+	PartnerID   uuid.UUID          `json:"partner_id"`
+	Chapter     string             `json:"chapter"`
+	KeepsakeID  string             `json:"keepsake_id"`
+	FoundByRole string             `json:"found_by_role"`
+	FoundRound  int64              `json:"found_round"`
+	FoundAt     pgtype.Timestamptz `json:"found_at"`
+}
+
 type GameState struct {
 	OwnerID      uuid.UUID          `json:"owner_id"`
 	PartnerID    uuid.UUID          `json:"partner_id"`
+	Chapter      string             `json:"chapter"`
 	RoundNo      int64              `json:"round_no"`
 	OwnerLight   string             `json:"owner_light"`
 	PartnerLight string             `json:"partner_light"`

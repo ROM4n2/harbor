@@ -10,6 +10,7 @@
 | [`2026-12-02-harbor-design.md`](specs/2026-12-02-harbor-design.md) | 系统总体设计规格书 | APPROVED |
 | [`2026-12-03-harbor-redesign-spec.md`](specs/2026-12-03-harbor-redesign-spec.md) | 全站建筑底图 0px 视觉重构施工规格 | 生效（12-04 已按此上线） |
 | [长安寄灯 · M4](specs/changan-lanterns-2026-12-20.md) | 双人夜游、纸景分层、章节扩展与存档兼容 | 单章已实现，待真实存储验收，未部署 |
+| [三城游记 · 多章节扩展](specs/multi-chapter-game-2027-01-02.md) | 长安/港湾/山城三城循环、迁移 `000003`、风物志与跨城回响 | 三章已实现，分支待审，未部署 |
 | [`2026-12-06-harbor-wave1-design.md`](specs/2026-12-06-harbor-wave1-design.md) | Wave 1 安全/代码/工作室收口、k8s 演练与只读 MCP 五泳道设计规格 | APPROVED |
 
 <details>

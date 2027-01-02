@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, BookOpen, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, RefreshCw, Send, Volume2, VolumeX } from 'lucide-react';
 import { HarborApiError } from '@/shared/api/harborApi';
 import { Button } from '@/shared/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog';
-import { readJourney, tripTime, type Move, type Snapshot } from './journey';
-import { NightStage } from './NightStage';
-import { Emblem } from './Cutouts';
-import { chapter, lights, hues, stories, storyIndex, type Light } from './changan';
+import { ChapterStage } from './ChapterStage';
+import { Emblem, lamps } from './Cutouts';
+import { harborTokens } from './HarborSpread';
+import { chongqingTokens } from './ChongqingSpread';
+import { readJourney, tripTime } from './journey';
+import { PassportDialog, type PassportTab } from './PassportDialog';
+import { CHAPTER_ORDER, CHAPTERS, ECHOES, storyIndex } from './registry';
+import { playChime } from './sound';
+import type { ChapterId, Move, Snapshot } from './types';
 import './lantern.css';
+import './harbor.css';
+import './chongqing.css';
+
+const TOKEN_ASSETS: Readonly<Record<ChapterId, Readonly<Record<string, string>>>> = {
+  changan: lamps,
+  harbor: harborTokens,
+  chongqing: chongqingTokens,
+};
 
 function useArrival(data?: Snapshot) {
   const [seconds, setSeconds] = useState(0);
@@ -29,97 +41,13 @@ function useArrival(data?: Snapshot) {
   return [Math.floor(seconds / 60), seconds % 60].map((t) => String(t).padStart(2, '0')).join(':');
 }
 
-function Album({
-  data,
-  selected,
-  setSelected,
+export default function LanternGame({
+  userId,
+  onExpired,
 }: {
-  data: Snapshot;
-  selected: number | null;
-  setSelected: (i: number | null) => void;
+  userId: string;
+  onExpired: () => void;
 }) {
-  const [imageErrorFor, setImageErrorFor] = useState<number | null>(null);
-  useEffect(() => {
-    setImageErrorFor(null);
-  }, [selected]);
-  const cards = data.album.map((c) => storyIndex(c.first_light, c.second_light));
-  const current = selected === null ? undefined : stories[selected];
-  const owned = selected === null ? undefined : data.album[cards.indexOf(selected)];
-  const cardTitle = owned?.title || current?.title || '';
-  const cardBody = owned?.body || current?.body || '';
-  return (
-    <Dialog
-      open={selected !== null}
-      onOpenChange={(value) => {
-        if (!value) setSelected(null);
-      }}
-    >
-      <DialogContent tone="neutral" className="lantern-album">
-        <div className="flex items-center justify-between">
-          <DialogTitle>
-            {chapter.album} · {cards.length} / {stories.length}
-          </DialogTitle>
-          <DialogClose aria-label="关闭图鉴" className="p-2">
-            <X size={20} />
-          </DialogClose>
-        </div>
-        <DialogDescription className="text-sm">{chapter.albumHint}</DialogDescription>
-        {current && owned && (
-          <article className="lantern-print">
-            {imageErrorFor === selected ? (
-              <div className="lantern-art flex items-center justify-center bg-[#231f3b]/10 text-sm opacity-75">
-                明信片插图暂未配置
-              </div>
-            ) : (
-              <img
-                className="lantern-art"
-                src={current.image}
-                alt={cardTitle}
-                onError={() => setImageErrorFor(selected)}
-              />
-            )}
-            <div className="flex justify-between items-center mt-3">
-              <h3>
-                {cardTitle} {owned.best === 3 && <b className="lantern-seal">三星</b>}
-              </h3>
-              <small>
-                {new Date(owned.collected_at).toLocaleDateString('zh-CN')} · 共 {owned.copies} 次
-              </small>
-            </div>
-            <p>{cardBody}</p>
-          </article>
-        )}
-        <div className="grid grid-cols-3 gap-2 mt-5">
-          {stories.map(({ pair: [a, b], title }, i) => {
-            const entryIndex = cards.indexOf(i);
-            const entry = entryIndex >= 0 ? data.album[entryIndex] : undefined;
-            return (
-              <button
-                type="button"
-                key={a + '-' + b}
-                disabled={!entry}
-                aria-pressed={selected === i}
-                className="lantern-stamp"
-                onClick={() => {
-                  setImageErrorFor(null);
-                  setSelected(i);
-                }}
-              >
-                <span className="flex justify-center">
-                  <Emblem light={a} />
-                  <Emblem light={b} />
-                </span>
-                {entry ? entry.title || title : '未寄达'}
-              </button>
-            );
-          })}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export default function LanternGame({ userId, onExpired }: { userId: string; onExpired: () => void }) {
   const client = useQueryClient();
   const queryKey = ['space', 'lanterns', userId];
   const game = useQuery({
@@ -131,7 +59,16 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
     refetchInterval: (query) =>
       query.state.error ? false : query.state.data?.phase === 'traveling' ? 3500 : 6000,
   });
+
   const [folded, setFolded] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [selectedLight, setSelectedLight] = useState<string>('moon');
+  const [passportOpen, setPassportOpen] = useState(false);
+  const [passportTab, setPassportTab] = useState<PassportTab>('postcards');
+  const [postcardChapter, setPostcardChapter] = useState<ChapterId>('changan');
+  const [selectedPostcard, setSelectedPostcard] = useState<number | null>(null);
+  const [notice, setNotice] = useState('');
+
   useEffect(() => {
     const small = window.matchMedia?.('(max-width: 920px)');
     const unfold = () => {
@@ -140,9 +77,16 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
     small?.addEventListener?.('change', unfold);
     return () => small?.removeEventListener?.('change', unfold);
   }, []);
-  const [light, setLight] = useState<Light>('moon');
-  const [selected, setSelected] = useState<number | null>(null);
-  const [notice, setNotice] = useState('');
+
+  const activeChapterId: ChapterId = game.data?.chapter ?? 'changan';
+  const activeChapter = CHAPTERS[activeChapterId];
+
+  useEffect(() => {
+    if (!Object.hasOwn(activeChapter.tokens, selectedLight)) {
+      setSelectedLight(activeChapter.tokenOrder[0]);
+    }
+  }, [activeChapter, selectedLight]);
+
   const move = useMutation({
     gcTime: 0,
     mutationFn: (action: Move) => readJourney(undefined, action),
@@ -156,9 +100,32 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
       client.setQueryData<Snapshot>(queryKey, (prior) =>
         prior && Date.parse(prior.serverTime) > Date.parse(next.serverTime) ? prior : next,
       );
-      if (action.action === 'collect' && next.album.length) {
-        const c = next.album[0];
-        setSelected(storyIndex(c.first_light, c.second_light));
+
+      if (action.action === 'light') playChime('light', soundEnabled);
+      else if (action.action === 'seek') playChime('seek', soundEnabled);
+      else if (action.action === 'keepsake') {
+        playChime('keepsake', soundEnabled);
+        const foundSpec = CHAPTERS[action.chapter].keepsakes.find((k) => k.id === action.keepsake);
+        if (foundSpec) setNotice(`已收录风物「${foundSpec.name}」。`);
+      } else if (action.action === 'send_echo') {
+        playChime('echo', soundEnabled);
+        setNotice(`已寄出跨城回响，切换到${CHAPTERS[ECHOES[action.echo].to].shortName}即可点亮信标。`);
+      } else if (action.action === 'resonate') {
+        playChime('echo', soundEnabled);
+        setNotice(`回响共鸣成功！${CHAPTERS[action.chapter].shortName}纸景已添一处新印记。`);
+      } else if (action.action === 'chapter') {
+        setSelectedLight(CHAPTERS[action.chapter].tokenOrder[0]);
+        setPostcardChapter(action.chapter);
+        setSelectedPostcard(null);
+      } else if (action.action === 'collect') {
+        playChime('collect', soundEnabled);
+        const latest = next.albums[next.chapter];
+        setPostcardChapter(next.chapter);
+        setPassportTab('postcards');
+        setSelectedPostcard(
+          latest.length ? storyIndex(next.chapter, latest[0].first_light, latest[0].second_light) : null,
+        );
+        setPassportOpen(true);
       }
     },
     onError: (err) => {
@@ -171,58 +138,107 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
       if (!(err instanceof HarborApiError && [401, 403].includes(err.status))) void game.refetch();
     },
   });
+
   const data = game.data;
   const clock = useArrival(data);
-  useEffect(() => setNotice(''), [data?.round, data?.stars, data?.phase]);
+  useEffect(() => setNotice(''), [data?.round, data?.stars, data?.phase, data?.chapter]);
+
   const denied = [game.error, move.error].find(
     (err) => err instanceof HarborApiError && [401, 403].includes(err.status),
   );
   useEffect(() => {
     if (denied instanceof HarborApiError && denied.status === 401) onExpired();
   }, [denied, onExpired]);
+
   const error = denied ?? game.error;
   const loading = game.isPending;
   const busy = move.isPending;
-  const album = data?.album ?? [];
-  const choose = data && !data.mine;
+  const album = data ? data.albums[activeChapterId] : [];
+  const tokenMap = TOKEN_ASSETS[activeChapterId];
+  const currentLight =
+    data?.mine && Object.hasOwn(activeChapter.tokens, data.mine)
+      ? data.mine
+      : Object.hasOwn(activeChapter.tokens, selectedLight)
+        ? selectedLight
+        : activeChapter.tokenOrder[0];
+
+  const choose = Boolean(data && !data.mine);
   const hunting = data?.phase === 'traveling' && data.stars < 3;
-  const current = data?.mine || light;
   const returned = data?.phase === 'returned';
-  const waiting = data?.phase === 'waiting' && data.mine;
-  const headline = choose
-    ? data.other
-      ? '接上另一盏灯'
-      : '为纸兔挑一盏灯'
-    : waiting
-      ? '等另一盏灯'
-      : returned
-        ? '纸兔捎来了明信片'
-        : chapter.traveling;
-  const hint = choose
-    ? data.other
-      ? '对方点了' + lights[data.other] + '，你点亮后纸兔就出发。'
-      : '两人各点一盏，纸兔夜游 90 秒，带回一张明信片。'
-    : waiting
-      ? '你的' + lights[current] + '已亮。可以先离开，等对方点灯。'
-      : returned
-        ? '拆开来信，放进两个人的图鉴。'
-        : hunting
-          ? data.clue
-          : '三颗星齐了！纸兔会在明信片上盖一枚金印。';
+  const waiting = data?.phase === 'waiting' && Boolean(data.mine);
+  const canSwitchChapter = Boolean(data && data.phase === 'ready' && !busy);
+
+  const chapterKeepsakes = data
+    ? data.keepsakes.filter((item) => item.chapter === activeChapterId)
+    : [];
+  const outboundEchoSpec = ECHOES[activeChapter.outboundEcho];
+  const outboundEchoSent = Boolean(data?.echoes.some((e) => e.id === activeChapter.outboundEcho));
+  const canSendEcho = Boolean(
+    data && album.length >= 1 && chapterKeepsakes.length >= 1 && !outboundEchoSent,
+  );
+
+  const incomingEchoRecord = data?.echoes.find((e) => e.id === activeChapter.incomingEcho);
+  const incomingEchoed = Boolean(incomingEchoRecord?.acknowledged_at);
+
+  const headline = !data
+    ? ''
+    : choose
+      ? data.other
+        ? activeChapter.partnerWaitingHeadline
+        : activeChapter.readyHeadline
+      : waiting
+        ? activeChapter.waitingHeadline
+        : returned
+          ? activeChapter.returnedHeadline
+          : activeChapter.traveling;
+
+  const hint = !data
+    ? ''
+    : choose
+      ? data.other
+        ? `对方点了${activeChapter.tokens[data.other] ?? data.other}，你点亮后${activeChapter.courierName}就出发。`
+        : activeChapter.readyHint
+      : waiting
+        ? `你的${activeChapter.tokens[currentLight] ?? currentLight}已亮。可以先离开，等对方点灯。`
+        : returned
+          ? activeChapter.returnedHint
+          : hunting
+            ? data.clue ?? ''
+            : activeChapter.threeStarsHint;
+
+  const openPassport = () => {
+    if (!data) return;
+    setPostcardChapter(activeChapterId);
+    setPassportTab('postcards');
+    setSelectedPostcard(
+      album.length ? storyIndex(activeChapterId, album[0].first_light, album[0].second_light) : null,
+    );
+    setPassportOpen(true);
+  };
 
   return (
-    <main className="lantern-game" data-chapter={chapter.id}>
+    <main className="lantern-game" data-chapter={activeChapter.id}>
       <header className="lantern-bar">
         <Link to="/">
           <ArrowLeft size={16} />
           工作台
         </Link>
         <h1>
-          {chapter.title}
-          <small>{chapter.subtitle}</small>
+          {activeChapter.title}
+          <small>{activeChapter.subtitle}</small>
         </h1>
         {!error && data && (
           <div className="lantern-tools">
+            <button
+              className="lantern-sound"
+              type="button"
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? '声音开' : '声音关'}
+              title={soundEnabled ? '声音已开启，点击静音' : '声音已静音，点击开启'}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            </button>
             <button
               className="lantern-fold"
               type="button"
@@ -231,18 +247,52 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
             >
               {folded ? '展开纸景' : '合起纸景'}
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                setSelected(album.length ? storyIndex(album[0].first_light, album[0].second_light) : -1)
-              }
-            >
+            <button type="button" onClick={openPassport}>
               <BookOpen size={17} />
-              图鉴 {album.length}/{stories.length}
+              图鉴 {album.length}/{activeChapter.stories.length}
             </button>
           </div>
         )}
       </header>
+
+      {!error && data && (
+        <nav className="chapter-switcher" aria-label="章节切换">
+          {CHAPTER_ORDER.map((id) => {
+            const cfg = CHAPTERS[id];
+            const isActive = id === activeChapterId;
+            const hasPendingBeacon = data.echoes.some(
+              (e) => e.to_chapter === id && !e.acknowledged_at,
+            );
+            const disabled = busy || (!isActive && data.phase !== 'ready');
+            return (
+              <button
+                key={id}
+                type="button"
+                className="chapter-tab"
+                aria-pressed={isActive}
+                disabled={disabled}
+                title={
+                  !isActive && !canSwitchChapter ? '本程结束后可切换章节' : cfg.title
+                }
+                onClick={() => {
+                  if (!isActive && canSwitchChapter) {
+                    move.mutate({ round: data.round, chapter: id, action: 'chapter' });
+                  }
+                }}
+              >
+                {cfg.shortName}
+                {hasPendingBeacon && (
+                  <span className="chapter-echo-dot" aria-label="有待共鸣回响" />
+                )}
+              </button>
+            );
+          })}
+          {data.phase !== 'ready' && (
+            <span className="chapter-lock-note">本程结束后可切换章节</span>
+          )}
+        </nav>
+      )}
+
       {error || !data ? (
         <section className="lantern-error">
           {loading ? (
@@ -265,13 +315,41 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
       ) : (
         <>
           <div className="lantern-theatre" data-folded={folded}>
-            <NightStage
+            <ChapterStage
               folded={folded}
               data={data}
-              light={current}
+              light={currentLight}
               busy={busy}
+              echoed={incomingEchoed}
+              pendingEcho={Boolean(incomingEchoRecord && !incomingEchoRecord.acknowledged_at)}
               seek={(spot) =>
-                move.mutate({ action: 'seek', round: data.round, step: data.stars, spot })
+                move.mutate({
+                  action: 'seek',
+                  chapter: data.chapter,
+                  round: data.round,
+                  step: data.stars,
+                  spot,
+                })
+              }
+              collectKeepsake={(keepsakeId, locked, hintText) => {
+                if (locked) {
+                  setNotice(hintText);
+                  return;
+                }
+                move.mutate({
+                  action: 'keepsake',
+                  chapter: data.chapter,
+                  round: data.round,
+                  keepsake: keepsakeId,
+                });
+              }}
+              resonate={() =>
+                move.mutate({
+                  action: 'resonate',
+                  chapter: data.chapter,
+                  round: data.round,
+                  echo: activeChapter.incomingEcho,
+                })
               }
             />
             <button
@@ -279,60 +357,91 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
               className="lantern-cover"
               tabIndex={folded ? 0 : -1}
               aria-hidden={!folded}
-              aria-label={chapter.openLabel}
+              aria-label={activeChapter.openLabel}
               onClick={() => setFolded(false)}
             >
-              <span>{chapter.cover}</span>
-              <small>{chapter.coverSubtitle}</small>
+              <span>{activeChapter.cover}</span>
+              <small>{activeChapter.coverSubtitle}</small>
             </button>
           </div>
+
           <section className="lantern-ticket">
             <div className="lantern-copy">
               <small>
-                {chapter.scene}　/　第 {data.round} 程
+                {activeChapter.scene}　/　第 {data.round} 程
               </small>
               <h2 aria-live="polite">{headline}</h2>
               <p>{folded ? '点击书封重新展开，合起时行程照常继续。' : hint}</p>
               {hunting && !folded && (
                 <p className="lantern-clue">双人寻星 {data.stars}/3 · 根据灯谜，点画里的星标</p>
               )}
+              {canSendEcho && (
+                <button
+                  type="button"
+                  className="lantern-echo-cta"
+                  disabled={busy}
+                  onClick={() =>
+                    move.mutate({
+                      action: 'send_echo',
+                      chapter: data.chapter,
+                      round: data.round,
+                      echo: activeChapter.outboundEcho,
+                    })
+                  }
+                >
+                  <Send size={14} />
+                  {outboundEchoSpec.label}
+                </button>
+              )}
             </div>
+
             {choose ? (
               <div className="lantern-actions">
                 <div className="lantern-options" role="group" aria-label="选灯预览">
-                  {(Object.keys(lights) as Light[]).map((id) => (
+                  {activeChapter.tokenOrder.map((id) => (
                     <button
                       type="button"
                       key={id}
-                      aria-pressed={light === id}
+                      aria-pressed={currentLight === id}
                       disabled={busy}
                       onClick={() => {
-                        setLight(id);
+                        setSelectedLight(id);
                         setFolded(false);
                       }}
                     >
-                      <Emblem light={id} />
-                      {lights[id]}
+                      <Emblem light={id} chapter={activeChapterId} srcMap={tokenMap} />
+                      {activeChapter.tokens[id]}
                     </button>
                   ))}
                 </div>
                 <Button
                   className="lantern-send"
                   disabled={busy}
-                  onClick={() => move.mutate({ round: data.round, action: 'light', light })}
+                  onClick={() =>
+                    move.mutate({
+                      round: data.round,
+                      chapter: data.chapter,
+                      action: 'light',
+                      light: currentLight,
+                    })
+                  }
                 >
-                  点亮{lights[light]} <ArrowRight size={17} />
+                  点亮{activeChapter.tokens[currentLight]} <ArrowRight size={17} />
                 </Button>
               </div>
             ) : (
               <div className="lantern-status">
-                <Emblem light={current} />
-                {data.other && <Emblem light={data.other} />}
+                <Emblem light={currentLight} chapter={activeChapterId} srcMap={tokenMap} />
+                {data.other && (
+                  <Emblem light={data.other} chapter={activeChapterId} srcMap={tokenMap} />
+                )}
                 {returned ? (
                   <Button
                     className="lantern-send"
                     disabled={busy}
-                    onClick={() => move.mutate({ round: data.round, action: 'collect' })}
+                    onClick={() =>
+                      move.mutate({ round: data.round, chapter: data.chapter, action: 'collect' })
+                    }
                   >
                     拆信入册 <ArrowRight size={18} />
                   </Button>
@@ -352,7 +461,7 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
                       <span
                         style={{
                           width: tripTime(data).progress * 100 + '%',
-                          background: hues[current],
+                          background: activeChapter.tokenHues[currentLight],
                         }}
                       />
                     </div>
@@ -361,12 +470,24 @@ export default function LanternGame({ userId, onExpired }: { userId: string; onE
               </div>
             )}
             {notice && (
-              <p role="alert" className="text-red-900">
+              <p role="alert" className="text-red-900 w-full text-sm">
                 {notice}
               </p>
             )}
           </section>
-          <Album data={data} selected={selected} setSelected={setSelected} />
+
+          <PassportDialog
+            open={passportOpen}
+            onOpenChange={setPassportOpen}
+            data={data}
+            activeTab={passportTab}
+            onTabChange={setPassportTab}
+            postcardChapter={postcardChapter}
+            onPostcardChapterChange={setPostcardChapter}
+            selectedPostcard={selectedPostcard}
+            onSelectPostcard={setSelectedPostcard}
+            tokenAssets={TOKEN_ASSETS}
+          />
         </>
       )}
     </main>

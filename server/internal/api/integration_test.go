@@ -155,6 +155,9 @@ func TestIntegration_RealPostgresAndRedis(t *testing.T) {
 	t.Run("game survives new pool", func(t *testing.T) {
 		testGameRestart(t, pool, sessions, ownerUser, partnerUser, ownerCookie, partnerCookie)
 	})
+	t.Run("multi-chapter migration upgrade and cycle", func(t *testing.T) {
+		testGameMultiChapterUpgradeAndCycle(t, pool, sessions, ownerUser, partnerUser)
+	})
 
 	// Owner uploads a private artwork.
 	var upBuf bytes.Buffer

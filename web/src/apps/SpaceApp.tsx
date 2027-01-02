@@ -255,7 +255,7 @@ function SpaceWorkspace() {
 
   if (inGame) {
     return (
-      <Suspense fallback={<div className="min-h-dvh bg-[#11182f] text-center text-white">正在展开灯市…</div>}>
+      <Suspense fallback={<div className="min-h-dvh bg-[#11182f] text-center text-white">正在展开三城纸景…</div>}>
         <LanternGame key={user.id} userId={user.id} onExpired={clearPrivateSessionCache} />
       </Suspense>
     );
@@ -287,7 +287,7 @@ function SpaceWorkspace() {
 
   const gameLink = (
     <Link to="/game" className="inline-flex items-center gap-2 border border-current px-3 py-1.5 text-sm hover:underline">
-      长安寄灯 <span aria-hidden="true">↗</span>
+      三城游记 <span aria-hidden="true">↗</span>
     </Link>
   );
   const sessionActions = (

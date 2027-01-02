@@ -47,6 +47,45 @@ func TestParseMigrations_Embedded(t *testing.T) {
 	}
 }
 
+func TestParseMigrations_MultiChapter(t *testing.T) {
+	migs, err := ParseMigrations(migrations.FS)
+	if err != nil {
+		t.Fatalf("ParseMigrations(migrations.FS) failed: %v", err)
+	}
+	var third *Migration
+	for i := range migs {
+		if migs[i].Version == 3 {
+			third = &migs[i]
+			break
+		}
+	}
+	if third == nil {
+		t.Fatal("expected embedded migration version=3 (000003_multi_chapter)")
+	}
+	for _, frag := range []string{
+		"ADD COLUMN chapter TEXT NOT NULL DEFAULT 'changan'",
+		"idx_game_events_pair_chapter",
+		"CREATE TABLE game_keepsakes",
+		"CREATE TABLE game_echoes",
+		"game_keepsakes_id_check",
+		"game_echoes_route_check",
+	} {
+		if !strings.Contains(third.UpSQL, frag) {
+			t.Fatalf("000003_multi_chapter.up.sql missing %q", frag)
+		}
+	}
+	for _, frag := range []string{
+		"DROP TABLE game_echoes",
+		"DROP TABLE game_keepsakes",
+		"DROP INDEX idx_game_events_pair_chapter",
+		"DROP COLUMN chapter",
+	} {
+		if !strings.Contains(third.DownSQL, frag) {
+			t.Fatalf("000003_multi_chapter.down.sql missing %q", frag)
+		}
+	}
+}
+
 func TestParseMigrations_RejectsUnpaired(t *testing.T) {
 	fsys := fstest.MapFS{
 		"000001_init.up.sql": &fstest.MapFile{Data: []byte("CREATE TABLE t (id int);")},
