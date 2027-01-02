@@ -1,0 +1,100 @@
+[data-chapter='harbor'] {
+  --ink: #102033;
+  --honey: #d8ece8;
+  --rice: #eef4f1;
+  background: #0c192b;
+}
+
+[data-chapter='harbor'] .lantern-bar {
+  border-bottom-color: #82cbc94d;
+  color: #cfece8;
+}
+
+[data-chapter='harbor'] .lantern-bar h1 {
+  color: #f0f8f5;
+}
+
+[data-chapter='harbor'] .lantern-bar h1 small {
+  border-color: #f28a68;
+  color: #f28a68;
+}
+
+[data-chapter='harbor'] .lantern-theatre {
+  background: #0c192b;
+}
+
+[data-chapter='harbor'] .lantern-cover {
+  background:
+    url('./paper/harbor/waves.webp') center bottom 4% / 74% auto no-repeat,
+    url('./paper/harbor/beacon.webp') right 8% top 8% / 26% auto no-repeat,
+    repeating-linear-gradient(45deg, transparent 0 6px, #6fc7c514 7px 8px),
+    #143044;
+  border-color: #87ccc9;
+  outline-color: #e6d3a5;
+  color: #eef5f0;
+}
+
+[data-chapter='harbor'] .lantern-ticket {
+  background:
+    repeating-linear-gradient(41deg, transparent 0 2px, #21576609 2.5px 3px),
+    linear-gradient(105deg, #dceae7, #f4f8f5 20%, #e4f0ed 78%, #cfe3df);
+  border-block-color: #4f858d;
+  color: #102437;
+}
+
+[data-chapter='harbor'] .lantern-copy small,
+[data-chapter='harbor'] .lantern-clue {
+  color: #b44732;
+}
+
+[data-chapter='harbor'] .lantern-options button {
+  border-color: #3e707855;
+  background: #f5fbf966;
+}
+
+[data-chapter='harbor'] .lantern-options button[aria-pressed='true'] {
+  background: #fff9ec;
+  outline-color: #b84a32;
+  border-color: #9e3d29;
+  color: #7c2b1a;
+}
+
+[data-chapter='harbor'] .lantern-ticket .lantern-send {
+  background: #1d4e61;
+  border-color: #153b4a;
+  color: #f4f7f2;
+  outline-color: #9cd4d0;
+}
+
+[data-chapter='harbor'] .lantern-ticket .lantern-send:hover {
+  background: #b04632;
+}
+
+[data-chapter='harbor'] .lantern-star svg circle {
+  fill: #133146;
+  stroke: #a6e3df;
+}
+
+[data-chapter='harbor'] .harbor-echo-lantern {
+  animation: harbor-echo-bob 4.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+}
+
+@keyframes harbor-echo-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-chapter='harbor'] *,
+  [data-chapter='harbor'] .harbor-echo-lantern {
+    animation: none !important;
+    transition: none !important;
+  }
+}

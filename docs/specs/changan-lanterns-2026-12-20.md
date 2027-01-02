@@ -4,6 +4,8 @@
 
 当前只提供长安一章。桌面支持封面开合；小屏保持跨页展开，暂不提供合书按钮。章节标识 `changan` 仅用于展示，不是服务端参数。第二章及跨章节图鉴尚未上线。
 
+> **后续演进**：三城扩展（`changan` / `harbor` / `chongqing`、迁移 `000003`、风物志与跨城回响）见 [三城游记 · 多章节双人纸景游戏](multi-chapter-game-2027-01-02.md)；原单章 `changan.ts` 与 `NightStage.tsx` 已重构为 `chapters/`、`registry.ts` 与 `ChapterStage.tsx`。
+
 ## 两个人怎么玩
 
 1. 各自挑月白、锦鲤或牡丹灯。点选只是试色，确认后本程不能更换。第一人无需在线等候，另一人点灯就出发。
@@ -28,10 +30,10 @@
 
 | 要改什么 | 位置 | 必须保持 |
 |---|---|---|
-| 标题、书封、灯名、色彩、地标与兜底卡片 | [changan.ts](../../web/src/features/game/changan.ts) | 仅存通用兜底标题、文案与 `/api/v1/game/assets/:id` 路径；真实明信片文案与成画置于私密目录。数组顺序只决定展示位置，不能写入存档。 |
+| 标题、书封、灯名、色彩、地标与兜底卡片 | [chapters/changan.ts](../../web/src/features/game/chapters/changan.ts) | 仅存通用兜底标题、文案与 `/api/v1/game/assets/:id` 路径；真实明信片文案与成画置于私密目录。数组顺序只决定展示位置，不能写入存档。 |
 | 纸片布局、折叠与私密人物 | [ChanganSpread.tsx](../../web/src/features/game/ChanganSpread.tsx)、[Cutouts.tsx](../../web/src/features/game/Cutouts.tsx)、[Travelers.tsx](../../web/src/features/game/Travelers.tsx) | 纸片以底边定位；移动交互地标同时核对 [舞台清单](../../web/src/config/geometry-manifest.json) 的锚点和小屏可点范围。人物立牌走鉴权接口，加载失败回退通用剪影。 |
 | 私密资产与文案下发 | [game_assets.go](../../server/internal/api/game_assets.go) | 固定白名单、活跃双人 + 凭据复核、明信片按解锁状态拒发；`stories.json` 在事务外读取。 |
-| 时间、动作与画册 | [journey.ts](../../web/src/features/game/journey.ts)、[NightStage.tsx](../../web/src/features/game/NightStage.tsx)、[LanternGame.tsx](../../web/src/features/game/LanternGame.tsx) | 行程受服务端时间控制；纸兔动作表为三列两行，按行读取。关闭动态仍能解谜、收信。桌面字体优先本机楷体和黑体，不发外部请求。 |
+| 时间、动作与画册 | [journey.ts](../../web/src/features/game/journey.ts)、[ChapterStage.tsx](../../web/src/features/game/ChapterStage.tsx)、[LanternGame.tsx](../../web/src/features/game/LanternGame.tsx) | 行程受服务端时间控制；纸兔动作表为三列两行，按行读取。关闭动态仍能解谜、收信。桌面字体优先本机楷体和黑体，不发外部请求。 |
 | 规则、谜面与归档 | [game.go](../../server/internal/api/game.go)、[game.sql](../../server/sql/queries/game.sql) | 谜底、轮号、归来与收信由服务端判断。灯对不分先后，按账号对隔离。 |
 
 **当前组合**：仓库内仅保留通用兜底标签与灯对映射（`moon:moon`、`fish:fish`、`flower:flower`、`fish:moon`、`flower:moon`、`fish:flower`），真实标题、正文与 6 张明信片成画由服务器私密目录 `stories.json` 及 `*.webp` 下发。图鉴容量由卡片清单推导。调整后验证三种同灯和三种异灯的正、反顺序，共九种输入。

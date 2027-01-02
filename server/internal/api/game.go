@@ -18,41 +18,85 @@ import (
 )
 
 type gameMove struct {
-	Round  int64  `json:"round"`
-	Action string `json:"action"`
-	Light  string `json:"light"`
-	Spot   string `json:"spot"`
-	Step   *int16 `json:"step"`
+	Round    int64  `json:"round"`
+	Chapter  string `json:"chapter"`
+	Action   string `json:"action"`
+	Light    string `json:"light"`
+	Spot     string `json:"spot"`
+	Step     *int16 `json:"step"`
+	Keepsake string `json:"keepsake"`
+	Echo     string `json:"echo"`
+}
+
+type gameKeepsakeView struct {
+	Chapter     string    `json:"chapter"`
+	ID          string    `json:"id"`
+	FoundByRole string    `json:"found_by_role"`
+	FoundRound  int64     `json:"found_round"`
+	FoundAt     time.Time `json:"found_at"`
+}
+
+type gameEchoView struct {
+	ID             string     `json:"id"`
+	FromChapter    string     `json:"from_chapter"`
+	ToChapter      string     `json:"to_chapter"`
+	SentByRole     string     `json:"sent_by_role"`
+	SentAt         time.Time  `json:"sent_at"`
+	AcknowledgedAt *time.Time `json:"acknowledged_at,omitempty"`
 }
 
 type gameView struct {
-	Round      int64         `json:"round"`
-	ServerTime time.Time     `json:"serverTime"`
-	Stars      int16         `json:"stars"`
-	Clue       string        `json:"clue,omitempty"`
-	Phase      string        `json:"phase"`
-	Mine       string        `json:"mine"`
-	Other      string        `json:"other"`
-	DepartedAt *time.Time  `json:"departedAt,omitempty"`
-	ReturnsAt  *time.Time  `json:"returnsAt,omitempty"`
-	Album      []albumCard `json:"album"`
+	Chapter    string                 `json:"chapter"`
+	Round      int64                  `json:"round"`
+	ServerTime time.Time              `json:"serverTime"`
+	Stars      int16                  `json:"stars"`
+	Clue       string                 `json:"clue,omitempty"`
+	Phase      string                 `json:"phase"`
+	Mine       string                 `json:"mine"`
+	Other      string                 `json:"other"`
+	DepartedAt *time.Time             `json:"departedAt,omitempty"`
+	ReturnsAt  *time.Time             `json:"returnsAt,omitempty"`
+	Album      []albumCard            `json:"album"`
+	Albums     map[string][]albumCard `json:"albums"`
+	Keepsakes  []gameKeepsakeView     `json:"keepsakes"`
+	Echoes     []gameEchoView         `json:"echoes"`
+}
+
+func (m gameMove) effectiveChapter() string {
+	if m.Chapter == "" {
+		return defaultChapter
+	}
+	return m.Chapter
 }
 
 func (m gameMove) valid() bool {
 	if m.Round < 1 {
 		return false
 	}
-	if m.Action == "seek" {
-		return m.Light == "" && m.Step != nil && (*m.Step >= 0 && *m.Step <= 3) && (m.Spot == "tower" || m.Spot == "hall" || m.Spot == "moon")
+	if m.Action == "chapter" {
+		if m.Chapter == "" {
+			return false
+		}
+		_, ok := gameChapters[m.Chapter]
+		return ok && m.Light == "" && m.Spot == "" && m.Step == nil && m.Keepsake == "" && m.Echo == ""
 	}
-	if m.Spot != "" || m.Step != nil {
+	ch, ok := gameChapters[m.effectiveChapter()]
+	if !ok {
 		return false
 	}
 	switch m.Action {
 	case "light":
-		return m.Light == "fish" || m.Light == "moon" || m.Light == "flower"
+		return ch.hasToken(m.Light) && m.Spot == "" && m.Step == nil && m.Keepsake == "" && m.Echo == ""
+	case "seek":
+		return m.Light == "" && m.Keepsake == "" && m.Echo == "" && m.Step != nil && (*m.Step >= 0 && *m.Step <= 3) && ch.hasSpot(m.Spot)
 	case "collect":
-		return m.Light == ""
+		return m.Light == "" && m.Spot == "" && m.Step == nil && m.Keepsake == "" && m.Echo == ""
+	case "keepsake":
+		_, ok := ch.keepsake(m.Keepsake)
+		return ok && m.Light == "" && m.Spot == "" && m.Step == nil && m.Echo == ""
+	case "send_echo", "resonate":
+		_, ok := gameEchoes[m.Echo]
+		return ok && m.Light == "" && m.Spot == "" && m.Step == nil && m.Keepsake == ""
 	default:
 		return false
 	}
@@ -87,8 +131,13 @@ func gameHandler(deps Deps) gin.HandlerFunc {
 			httperr.WriteError(c, deps.Logger, classifyDBError(err))
 			return
 		}
-		// Load private postcard copy outside the DB transaction.
-		applyGameStories(view.Album, loadGameStories(deps.Config.MediaRoot, deps.Logger))
+		// Load private postcard copy outside the DB transaction for each chapter with cards.
+		for _, ch := range allChapters {
+			if len(view.Albums[ch]) == 0 {
+				continue
+			}
+			applyGameStories(view.Albums[ch], loadGameStories(deps.Config.MediaRoot, ch, deps.Logger))
+		}
 		c.JSON(http.StatusOK, view)
 	}
 }
@@ -130,7 +179,7 @@ func play(ctx context.Context, q db.Querier, store *auth.SessionStore, s auth.Se
 	}
 	g, err := q.LockGame(ctx, key)
 	if errors.Is(err, pgx.ErrNoRows) && m.Action == "" {
-		g = db.GameState{OwnerID: key.OwnerID, PartnerID: key.PartnerID, RoundNo: 1}
+		g = db.GameState{OwnerID: key.OwnerID, PartnerID: key.PartnerID, Chapter: defaultChapter, RoundNo: 1}
 	} else if err != nil {
 		return v, err
 	}
@@ -144,7 +193,15 @@ func play(ctx context.Context, q db.Querier, store *auth.SessionStore, s auth.Se
 			return v, err
 		}
 	}
-	v = gameView{Stars: g.Stars, Round: g.RoundNo, ServerTime: now, Phase: "ready", Mine: g.OwnerLight, Other: g.PartnerLight}
+	v = gameView{
+		Chapter:    g.Chapter,
+		Stars:      g.Stars,
+		Round:      g.RoundNo,
+		ServerTime: now,
+		Phase:      "ready",
+		Mine:       g.OwnerLight,
+		Other:      g.PartnerLight,
+	}
 	if s.Role == "partner" {
 		v.Mine, v.Other = v.Other, v.Mine
 	}
@@ -160,31 +217,88 @@ func play(ctx context.Context, q db.Querier, store *auth.SessionStore, s auth.Se
 	} else if v.Mine != "" || v.Other != "" {
 		v.Phase = "waiting"
 	}
-	rows, err := q.Album(ctx, db.AlbumParams(key))
+	albumRows, err := q.AlbumAll(ctx, db.AlbumAllParams(key))
 	if err != nil {
 		return v, err
 	}
-	v.Album = enrichAlbum(rows, nil)
+	v.Albums = enrichAlbumAll(albumRows)
+	v.Album = v.Albums[g.Chapter]
+	if v.Album == nil {
+		v.Album = []albumCard{}
+	}
+
+	kRows, err := q.ListKeepsakes(ctx, db.ListKeepsakesParams(key))
+	if err != nil {
+		return v, err
+	}
+	v.Keepsakes = make([]gameKeepsakeView, 0, len(kRows))
+	for _, k := range kRows {
+		v.Keepsakes = append(v.Keepsakes, gameKeepsakeView{
+			Chapter:     k.Chapter,
+			ID:          k.KeepsakeID,
+			FoundByRole: k.FoundByRole,
+			FoundRound:  k.FoundRound,
+			FoundAt:     k.FoundAt.Time.UTC(),
+		})
+	}
+
+	eRows, err := q.ListEchoes(ctx, db.ListEchoesParams(key))
+	if err != nil {
+		return v, err
+	}
+	v.Echoes = make([]gameEchoView, 0, len(eRows))
+	for _, e := range eRows {
+		ev := gameEchoView{
+			ID:          e.EchoID,
+			FromChapter: e.FromChapter,
+			ToChapter:   e.ToChapter,
+			SentByRole:  e.SentByRole,
+			SentAt:      e.SentAt.Time.UTC(),
+		}
+		if e.AcknowledgedAt.Valid {
+			ack := e.AcknowledgedAt.Time.UTC()
+			ev.AcknowledgedAt = &ack
+		}
+		v.Echoes = append(v.Echoes, ev)
+	}
 	return v, nil
 }
 
-type landmark struct{ spot, clue string }
-
 func riddle(g db.GameState) landmark {
-	route := [...]landmark{
-		{"tower", "七层叠起，藏一城暮色。"},
-		{"hall", "飞檐向上挑，窗里灯火正好。"},
-		{"moon", "不用火点，夜夜照长安。"},
+	ch := gameChapters[g.Chapter]
+	return ch.route[((g.RoundNo-1)%3+int64(g.Stars))%3]
+}
+
+func gameConflict(msg string) *httperr.AppError {
+	return &httperr.AppError{
+		Status:  http.StatusConflict,
+		Code:    "game_changed",
+		Class:   httperr.ClassPermanent,
+		Message: msg,
 	}
-	return route[((g.RoundNo-1)%3+int64(g.Stars))%3]
 }
 
 func advanceGame(ctx context.Context, q db.Querier, g *db.GameState, m gameMove, role string, now time.Time) error {
-	conflict := &httperr.AppError{Status: http.StatusConflict, Code: "game_changed", Class: httperr.ClassPermanent, Message: "refresh game before taking this action"}
+	conflict := gameConflict("refresh game before taking this action")
 	if m.Round != g.RoundNo {
 		return conflict
 	}
-	if m.Action == "seek" {
+	if m.Action == "chapter" {
+		if g.OwnerLight != "" || g.PartnerLight != "" || g.ReturnsAt.Valid {
+			return conflict
+		}
+		if g.Chapter == m.Chapter {
+			return nil
+		}
+		g.Chapter = m.Chapter
+		return nil
+	}
+	// Protect active Harbor/Chongqing rounds from legacy clients that omit chapter.
+	if m.effectiveChapter() != g.Chapter {
+		return conflict
+	}
+	switch m.Action {
+	case "seek":
 		if !g.ReturnsAt.Valid || !now.Before(g.ReturnsAt.Time) || g.Stars >= 3 || m.Step == nil || *m.Step != g.Stars {
 			return conflict
 		}
@@ -193,33 +307,114 @@ func advanceGame(ctx context.Context, q db.Querier, g *db.GameState, m gameMove,
 		}
 		g.Stars++
 		return nil
-	}
-	if m.Action == "collect" {
+	case "collect":
 		if !g.ReturnsAt.Valid || now.Before(g.ReturnsAt.Time) {
 			return conflict
 		}
 		err := q.SavePostcard(ctx, db.SavePostcardParams{
-			Stars: g.Stars, OwnerID: g.OwnerID, PartnerID: g.PartnerID, RoundNo: g.RoundNo,
+			OwnerID: g.OwnerID, PartnerID: g.PartnerID, Chapter: g.Chapter, RoundNo: g.RoundNo,
 			OwnerLight: g.OwnerLight, PartnerLight: g.PartnerLight,
 			DepartedAt: g.DepartedAt, ReturnsAt: g.ReturnsAt, CollectedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			Stars: g.Stars,
 		})
 		if err != nil {
 			return err
 		}
-		*g = db.GameState{OwnerID: g.OwnerID, PartnerID: g.PartnerID, RoundNo: g.RoundNo + 1}
+		*g = db.GameState{OwnerID: g.OwnerID, PartnerID: g.PartnerID, Chapter: g.Chapter, RoundNo: g.RoundNo + 1}
+		return nil
+	case "keepsake":
+		spec, ok := gameChapters[g.Chapter].keepsake(m.Keepsake)
+		if !ok {
+			return httperr.BadRequest("invalid_move", "invalid keepsake for chapter", nil)
+		}
+		if spec.needsPostcard {
+			cards, err := q.AlbumByChapter(ctx, db.AlbumByChapterParams{OwnerID: g.OwnerID, PartnerID: g.PartnerID, Chapter: g.Chapter})
+			if err != nil {
+				return err
+			}
+			if len(cards) == 0 {
+				return gameConflict("collect a postcard in this chapter first")
+			}
+		}
+		n, err := q.InsertKeepsake(ctx, db.InsertKeepsakeParams{
+			OwnerID: g.OwnerID, PartnerID: g.PartnerID, Chapter: g.Chapter,
+			KeepsakeID: m.Keepsake, FoundByRole: role, FoundRound: g.RoundNo,
+			FoundAt: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return gameConflict("keepsake already collected")
+		}
+		return nil
+	case "send_echo":
+		echo, ok := gameEchoes[m.Echo]
+		if !ok || echo.fromChapter != g.Chapter {
+			return conflict
+		}
+		cards, err := q.AlbumByChapter(ctx, db.AlbumByChapterParams{OwnerID: g.OwnerID, PartnerID: g.PartnerID, Chapter: g.Chapter})
+		if err != nil {
+			return err
+		}
+		if len(cards) == 0 {
+			return gameConflict("collect a postcard in this chapter first")
+		}
+		keepsakes, err := q.ListKeepsakes(ctx, db.ListKeepsakesParams{OwnerID: g.OwnerID, PartnerID: g.PartnerID})
+		if err != nil {
+			return err
+		}
+		hasChapterKeepsake := false
+		for _, k := range keepsakes {
+			if k.Chapter == g.Chapter {
+				hasChapterKeepsake = true
+				break
+			}
+		}
+		if !hasChapterKeepsake {
+			return gameConflict("find a keepsake in this chapter first")
+		}
+		n, err := q.InsertEcho(ctx, db.InsertEchoParams{
+			OwnerID: g.OwnerID, PartnerID: g.PartnerID, EchoID: echo.id,
+			FromChapter: echo.fromChapter, ToChapter: echo.toChapter,
+			SentByRole: role, SentAt: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return gameConflict("echo already sent")
+		}
+		return nil
+	case "resonate":
+		echo, ok := gameEchoes[m.Echo]
+		if !ok || echo.toChapter != g.Chapter {
+			return conflict
+		}
+		n, err := q.AcknowledgeEcho(ctx, db.AcknowledgeEchoParams{
+			OwnerID: g.OwnerID, PartnerID: g.PartnerID, EchoID: echo.id,
+			AcknowledgedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return gameConflict("echo not ready to resonate")
+		}
+		return nil
+	default:
+		choice := &g.OwnerLight
+		if role == "partner" {
+			choice = &g.PartnerLight
+		}
+		if *choice != "" {
+			return conflict
+		}
+		*choice = m.Light
+		if g.OwnerLight != "" && g.PartnerLight != "" {
+			g.DepartedAt = pgtype.Timestamptz{Time: now, Valid: true}
+			g.ReturnsAt = pgtype.Timestamptz{Time: now.Add(90 * time.Second), Valid: true}
+		}
 		return nil
 	}
-	choice := &g.OwnerLight
-	if role == "partner" {
-		choice = &g.PartnerLight
-	}
-	if *choice != "" {
-		return conflict
-	}
-	*choice = m.Light
-	if g.OwnerLight != "" && g.PartnerLight != "" {
-		g.DepartedAt = pgtype.Timestamptz{Time: now, Valid: true}
-		g.ReturnsAt = pgtype.Timestamptz{Time: now.Add(90 * time.Second), Valid: true}
-	}
-	return nil
 }

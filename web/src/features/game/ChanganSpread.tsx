@@ -1,7 +1,12 @@
 import { Lamp, lamps, Standee, type PopUp } from './Cutouts';
-import { chapter, hues, type Light } from './changan';
+import { changanChapter } from './chapters/changan';
+import { getPlateGeometry, getZonePoint } from './registry';
+import type { ChanganToken } from './types';
 
-const { width: w, height: h, flat_zones_0deg: zones } = chapter.plate;
+const plate = getPlateGeometry('changan');
+const { width: w, height: h } = plate;
+const hallZone = getZonePoint('changan', 'hall', { x: 0.239, y: 0.535 });
+const towerZone = getZonePoint('changan', 'tower', { x: 0.747, y: 0.392 });
 const each = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 // One chapter's paper inventory, ordered back to front. The two landmark
@@ -11,8 +16,8 @@ const back: PopUp[] = [
   { art: 'city', x: 1078, y: 286, width: 423, height: 161, flip: true },
   { art: 'tree', x: 87, y: 388, width: 270, height: 261 },
   { art: 'tree', x: 1290, y: 392, width: 276, height: 268, flip: true },
-  { art: 'hall', x: zones.hall.x * w, y: zones.hall.y * h + 112, width: 354, height: 331 },
-  { art: 'tower', x: zones.tower.x * w, y: zones.tower.y * h + 180, width: 286, height: 375 },
+  { art: 'hall', x: hallZone.x * w, y: hallZone.y * h + 112, width: 354, height: 331 },
+  { art: 'tower', x: towerZone.x * w, y: towerZone.y * h + 180, width: 286, height: 375 },
 ];
 const middle: PopUp[] = [
   { art: 'city', x: 1185, y: 517, width: 396, height: 158 },
@@ -51,7 +56,46 @@ function Chain({ right = false }: { right?: boolean }) {
   );
 }
 
-export function Spread({ light, traveling }: { light: Light; traveling: boolean }) {
+// Subtle Chongqing camellia petal accent unlocked once chongqing_to_changan is resonated.
+function CamelliaEchoAccent() {
+  const petals = [
+    { x: 562, y: 124, r: -28, s: 1.05 },
+    { x: 804, y: 146, r: 22, s: 0.9 },
+    { x: 590, y: 274, r: 44, s: 0.85 },
+    { x: 778, y: 264, r: -35, s: 1.0 },
+    { x: 644, y: 84, r: 15, s: 0.72 },
+  ];
+  return (
+    <g className="echo-accent" data-echo-accent="changan" aria-hidden>
+      {petals.map((p, i) => (
+        <g key={i} transform={`translate(${p.x} ${p.y}) rotate(${p.r}) scale(${p.s})`}>
+          <path
+            d="M0 -10 C8 -9 11 -1 0 11 C-11 -1 -8 -9 0 -10Z"
+            fill="#e35674"
+            stroke="#ffd4df"
+            strokeWidth="1"
+            opacity=".88"
+          />
+          <circle cx="0" cy="-2" r="2.2" fill="#ffe29a" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+export function Spread({
+  light,
+  traveling,
+  echoed = false,
+}: {
+  light: ChanganToken | string;
+  traveling: boolean;
+  echoed?: boolean;
+}) {
+  const safeLight: ChanganToken =
+    light === 'fish' || light === 'flower' ? light : 'moon';
+  const hue = changanChapter.tokenHues[safeLight];
+
   return (
     <>
       <defs>
@@ -76,7 +120,7 @@ export function Spread({ light, traveling }: { light: Light; traveling: boolean 
           d="M0 28Q320 -16 688 53Q1033 -16 1376 28V708Q994 676 688 739Q308 677 0 708Z"
         />
         <radialGradient id="page-light" cx=".49" cy=".82" r=".83">
-          <stop stopColor={hues[light]} stopOpacity=".56" />
+          <stop stopColor={hue} stopOpacity=".56" />
           <stop offset=".48" stopColor="#755470" stopOpacity=".5" />
           <stop offset="1" stopColor="#151a38" stopOpacity=".3" />
         </radialGradient>
@@ -125,10 +169,10 @@ export function Spread({ light, traveling }: { light: Light; traveling: boolean 
         <g transform="translate(688 202)">
           <circle r="239" fill="url(#aura)" />
           <g className="sheet-hinge">
-            <circle r="161" stroke={hues[light]} strokeWidth="2" strokeDasharray="2 7" fill="none" />
-            <circle r="152" stroke={hues[light]} strokeWidth="1" fill="none" />
+            <circle r="161" stroke={hue} strokeWidth="2" strokeDasharray="2 7" fill="none" />
+            <circle r="152" stroke={hue} strokeWidth="1" fill="none" />
             <circle r="130" fill="url(#amber)" stroke="#ffe3a5" strokeWidth="4" />
-            {light === 'moon' && !traveling && (
+            {safeLight === 'moon' && !traveling && (
               <image
                 href={lamps.moon}
                 x="-200"
@@ -138,11 +182,12 @@ export function Spread({ light, traveling }: { light: Light; traveling: boolean 
                 clipPath="url(#moon-inlay)"
               />
             )}
-            {light !== 'moon' && (
-              <image href={lamps[light]} x="-103" y="-105" width="206" height="206" />
+            {safeLight !== 'moon' && (
+              <image href={lamps[safeLight]} x="-103" y="-105" width="206" height="206" />
             )}
           </g>
         </g>
+        {echoed && <CamelliaEchoAccent />}
         <use href="#cloud" transform="translate(396 250)" />
         <use href="#cloud" transform="translate(949 168) scale(-.89 .89)" />
         <Chain />

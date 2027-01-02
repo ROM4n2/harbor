@@ -89,6 +89,8 @@ export interface GeometryManifest {
     'art-desktop': ArtPlateSpec;
     'space-desktop': SpacePlateSpec;
     'space-lanterns': typeof rawManifest.plates['space-lanterns'];
+    'space-harbor': typeof rawManifest.plates['space-harbor'];
+    'space-chongqing': typeof rawManifest.plates['space-chongqing'];
   };
 }
 

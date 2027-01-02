@@ -11,7 +11,9 @@ import (
 )
 
 type Querier interface {
-	Album(ctx context.Context, arg AlbumParams) ([]AlbumRow, error)
+	AcknowledgeEcho(ctx context.Context, arg AcknowledgeEchoParams) (int64, error)
+	AlbumAll(ctx context.Context, arg AlbumAllParams) ([]AlbumAllRow, error)
+	AlbumByChapter(ctx context.Context, arg AlbumByChapterParams) ([]AlbumByChapterRow, error)
 	CountArtworksByVisibility(ctx context.Context) (CountArtworksByVisibilityRow, error)
 	CountAuditLogs(ctx context.Context) (int64, error)
 	CountPublicArtworks(ctx context.Context) (int64, error)
@@ -25,8 +27,12 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) (AuditLog, error)
+	InsertEcho(ctx context.Context, arg InsertEchoParams) (int64, error)
+	InsertKeepsake(ctx context.Context, arg InsertKeepsakeParams) (int64, error)
 	ListAllArtworks(ctx context.Context, dollar_1 string) ([]Artwork, error)
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	ListEchoes(ctx context.Context, arg ListEchoesParams) ([]GameEcho, error)
+	ListKeepsakes(ctx context.Context, arg ListKeepsakesParams) ([]GameKeepsake, error)
 	ListMediaAssetsByArtworkIDs(ctx context.Context, dollar_1 []uuid.UUID) ([]MediaAsset, error)
 	ListPublicArtworks(ctx context.Context) ([]Artwork, error)
 	LockGame(ctx context.Context, arg LockGameParams) (GameState, error)

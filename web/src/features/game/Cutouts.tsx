@@ -1,4 +1,5 @@
-import type { Light } from './changan';
+import { useEffect, useState } from 'react';
+import type { ChapterId } from './types';
 import moon from './paper/moon.webp';
 import fish from './paper/fish.webp';
 import flower from './paper/flower.webp';
@@ -11,8 +12,59 @@ import cat from './paper/cat.webp';
 
 export const lamps = { moon, fish, flower };
 
-export function Emblem({ light }: { light: Light }) {
-  return <img className="lantern-emblem" alt="" src={lamps[light]} width={64} height={64} />;
+function FallbackEmblem({ light, chapter }: { light: string; chapter: ChapterId }) {
+  const palette: Record<string, string> = {
+    moon: '#ffdd90',
+    fish: '#74ded7',
+    flower: '#ffa3ac',
+    beacon: '#ffe099',
+    shell: '#9be7dc',
+    sail: '#ffc1a3',
+    tram: '#ffd18a',
+    camellia: '#ff8ea0',
+    bridge: '#8be0df',
+  };
+  const fill = palette[light] ?? '#ffe0a3';
+  const stroke = chapter === 'harbor' ? '#1c4257' : chapter === 'chongqing' ? '#562233' : '#6c3b28';
+  return (
+    <svg className="lantern-emblem" viewBox="0 0 64 64" width={64} height={64} aria-hidden>
+      <circle cx="32" cy="32" r="24" fill={fill} stroke={stroke} strokeWidth="2.5" />
+      <circle cx="32" cy="32" r="16" fill="none" stroke={stroke} strokeWidth="1.2" opacity=".55" />
+      <path d="M32 14L35 28L49 32L35 36L32 50L29 36L15 32L29 28Z" fill="#fffaf0" opacity=".88" />
+    </svg>
+  );
+}
+
+export function Emblem({
+  light,
+  chapter = 'changan',
+  srcMap,
+}: {
+  light: string;
+  chapter?: ChapterId;
+  srcMap?: Readonly<Record<string, string>>;
+}) {
+  const src = srcMap?.[light] ?? (chapter === 'changan' ? lamps[light as keyof typeof lamps] : undefined);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (!src || failed) {
+    return <FallbackEmblem light={light} chapter={chapter} />;
+  }
+
+  return (
+    <img
+      className="lantern-emblem"
+      alt=""
+      src={src}
+      width={64}
+      height={64}
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 const pieces = { hall, tower, tree, peony, city, cat };
